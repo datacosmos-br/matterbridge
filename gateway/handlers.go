@@ -246,7 +246,7 @@ func (gw *Gateway) skipDest(rmsg *config.Message, dest *bridge.Bridge) bool {
 
 	// A reaction with a custom emoji, emptied by modifyMessage.
 	if rmsg.IsReaction() && rmsg.Text == "" {
-		return brMsgIDs
+		return true
 	}
 
 	// broadcast to every out channel (irc QUIT)

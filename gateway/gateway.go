@@ -10,6 +10,7 @@ import (
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/stdlib"
+	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/kyokomi/emoji/v2"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
@@ -31,7 +32,8 @@ type Gateway struct {
 	Name           string
 	messages       messageMap
 
-	logger *logrus.Entry
+	logger    *logrus.Entry
+	reactions *lru.Cache[string, *reactionState]
 }
 
 // BrMsgID identifies a message relayed to one destination channel.
@@ -140,14 +142,17 @@ func New(rootLogger *logrus.Logger, cfg *config.Gateway, r *Router) (*Gateway, e
 		return nil, fmt.Errorf("gateway %s: %w", cfg.Name, err)
 	}
 
+	reactions, _ := lru.New[string, *reactionState](messageCacheSize)
+
 	gw := &Gateway{
-		Channels: make(map[string]*config.ChannelInfo),
-		Message:  r.Message,
-		Router:   r,
-		Bridges:  make(map[string]*bridge.Bridge),
-		Config:   r.Config,
-		messages: messages,
-		logger:   logger,
+		Channels:  make(map[string]*config.ChannelInfo),
+		Message:   r.Message,
+		Router:    r,
+		Bridges:   make(map[string]*bridge.Bridge),
+		Config:    r.Config,
+		messages:  messages,
+		logger:    logger,
+		reactions: reactions,
 	}
 
 	err = gw.AddConfig(cfg)
@@ -185,6 +190,8 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 	// Too noisy to log like other events
 	debugSendMessage := ""
 
+	var reaction *reactionState
+
 	switch msg.Event {
 	case config.EventNoticeIRC: // Only send irc notices to IRC
 		if dest.Protocol != ircProtocol {
@@ -206,6 +213,17 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		}
 
 		msg.ID = id
+
+		reaction = gw.reactionStateOf(rmsg, false)
+		if reaction == nil {
+			return "", nil
+		}
+
+		msg.Event = reaction.reactionEvent(channel.ID, rmsg.Event)
+		if msg.Event == "" {
+			// The bot's reaction on this channel is already right.
+			return "", nil
+		}
 
 		debugSendMessage = fmt.Sprintf("=> Sending %#v from %s (%s) to %s (%s)", msg, msg.Account, rmsg.Channel, dest.Account, channel.Name)
 	default:
@@ -282,6 +300,10 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 	mID, err := dest.Send(msg)
 	if err != nil {
 		return mID, err
+	}
+
+	if reaction != nil {
+		reaction.bot[channel.ID] = msg.Event == config.EventReactionAdd
 	}
 
 	// append the message ID (mID) from this bridge (dest) to our brMsgIDs slice

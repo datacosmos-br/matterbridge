@@ -245,6 +245,10 @@ func (r *Router) routeMessage(msg config.Message) {
 		msg.Timestamp = time.Now()
 		gw.modifyMessage(&msg)
 
+		if msg.IsReaction() {
+			gw.recordReaction(&msg)
+		}
+
 		if !filesHandled {
 			gw.handleFiles(&msg)
 			handleFilesComment(&msg)
