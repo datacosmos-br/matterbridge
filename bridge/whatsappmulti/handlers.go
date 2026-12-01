@@ -9,7 +9,6 @@ import (
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/matterbridge-org/matterbridge/bridge/helper"
 
-	"go.mau.fi/whatsmeow/binary/proto"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -127,7 +126,7 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 }
 
 // nolint:funlen
-func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *proto.Message) {
+func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *waE2E.Message) {
 	senderJID := messageInfo.Sender
 	channel := messageInfo.Chat
 
