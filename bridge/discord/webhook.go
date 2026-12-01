@@ -105,7 +105,7 @@ func (b *Bdiscord) webhookSendFilesOnly(msg *config.Message, channelID string, t
 			ContentType: "",
 			Reader:      bytes.NewReader(*fi.Data),
 		}
-		content := fi.Comment
+		content := msg.FileComment(&fi)
 
 		// The resulting ID is thrown away, so messages with file uploads
 		// can neither be edited nor deleted through the webhook later.

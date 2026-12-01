@@ -247,6 +247,7 @@ func (r *Router) routeMessage(msg config.Message) {
 
 		if !filesHandled {
 			gw.handleFiles(&msg)
+			handleFilesComment(&msg)
 
 			filesHandled = true
 		}
