@@ -1,0 +1,55 @@
+# Bridge parity matrix (baseline AI/search)
+
+State on 2026-12-18 (`dc/main`). Method: per-bridge code inspection for the
+baseline capabilities of the recovered parity plan (text, reply/quote, file,
+delete/edit, threads, captions, reactions) plus the existing unit tests. It is a
+code-presence audit, not a runtime proof: a checkmark means the capability is
+implemented somewhere in the bridge, not that every path works.
+
+- Text: every bridge implements `Send` for text; it is the contract minimum.
+- Reply: `ParentID` is read or written by the bridge.
+- File: handles `Extra["file"]` / `config.FileInfo`.
+- Delete: emits or consumes `config.EventMsgDelete`.
+- Edit: **no bridge has it**. There is no `EventMsgEdit` in the codebase; an edit
+  is relayed as a new message (WhatsApp appends "(edited)").
+- Reactions: emits or consumes reaction events.
+- Threads: thread/forum identifiers in the bridge code.
+- Captions: media captions.
+- Tests: unit test files in the bridge package.
+
+| Bridge | Reply | File | Delete | Threads | Captions | Reactions | Tests |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| api | – | ✓ | ✓ | – | – | – | – |
+| discord | ✓ | ✓ | ✓ | ✓ | – | – | ✓ |
+| fluxer | ✓ | ✓ | ✓ | ✓ | – | – | – |
+| irc | – | ✓ | ✓ | ✓ | ✓ | – | ✓ |
+| mastodon | ✓ | ✓ | ✓ | – | – | – | – |
+| matrix | ✓ | ✓ | ✓ | – | ✓ | – | ✓ |
+| mattermost | ✓ | ✓ | ✓ | ✓ | – | ✓ | – |
+| msteams | ✓ | – | – | ✓ | – | – | – |
+| mumble | – | ✓ | – | – | – | – | – |
+| nctalk | – | ✓ | ✓ | – | – | – | – |
+| rocketchat | – | ✓ | ✓ | – | – | – | – |
+| slack | ✓ | ✓ | ✓ | ✓ | – | – | ✓ |
+| sshchat | – | ✓ | ✓ | – | – | – | – |
+| stoat | – | ✓ | ✓ | – | – | – | – |
+| telegram | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
+| vk | – | ✓ | – | – | – | – | – |
+| whatsappmulti | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ |
+| xmpp | – | ✓ | ✓ | ✓ | ✓ | – | – |
+| zulip | – | ✓ | ✓ | – | – | – | – |
+
+## Gaps (tracked)
+
+- **Edit protocol**: absent everywhere; needs a gateway event before any bridge
+  can support it.
+- **Reactions**: only mattermost and whatsappmulti; upstream PR #189 (Reactions)
+  is still open.
+- **Test coverage**: 5 of 19 bridges have unit tests (discord, irc, matrix,
+  slack, whatsappmulti).
+- **Reply without `ParentID`**: api, irc, mumble, nctalk, rocketchat, sshchat,
+  stoat, vk, xmpp, zulip.
+- **File**: msteams does not handle file uploads.
+- **Delete**: mumble and vk do not handle delete events.
+
+Maintenance priority per the plan: Discord, Slack, WhatsApp, Teams, Meet.
