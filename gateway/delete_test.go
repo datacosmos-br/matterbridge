@@ -96,6 +96,12 @@ server=""
 func newDeleteRouter(t *testing.T, general string) (*Router, map[string]*recordingBridge) {
 	t.Helper()
 
+	return newRecordingRouter(t, deleteConfig, general)
+}
+
+func newRecordingRouter(t *testing.T, configTemplate, general string) (*Router, map[string]*recordingBridge) {
+	t.Helper()
+
 	recorders := make(map[string]*recordingBridge)
 	factories := maps.Clone(bridgemap.FullMap)
 	factories[recordingProtocol] = func(cfg *bridge.Config) bridge.Bridger {
@@ -107,7 +113,7 @@ func newDeleteRouter(t *testing.T, general string) (*Router, map[string]*recordi
 
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	cfg := config.NewConfigFromString(logger, fmt.Appendf(nil, deleteConfig, general))
+	cfg := config.NewConfigFromString(logger, fmt.Appendf(nil, configTemplate, general))
 
 	r, err := NewRouter(logger, cfg, factories)
 	require.NoError(t, err)
