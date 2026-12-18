@@ -112,6 +112,30 @@ func (r *Router) Close() error {
 	return errors.Join(errs...)
 }
 
+// Stop disconnects every bridge once and then closes the router's stores. Use
+// it for an orderly shutdown after a termination signal: once the bridges are
+// disconnected no message is routed anymore, so Close can release the stores
+// safely.
+func (r *Router) Stop() error {
+	var errs []error
+
+	seen := make(map[string]bool)
+
+	for name, gw := range r.Gateways {
+		for account, br := range gw.Bridges {
+			if seen[account] {
+				continue
+			}
+			seen[account] = true
+			if err := br.Disconnect(); err != nil {
+				errs = append(errs, fmt.Errorf("gateway %s bridge %s: %w", name, account, err))
+			}
+		}
+	}
+
+	return errors.Join(append(errs, r.Close())...)
+}
+
 // Start will connect all gateways belonging to this router and subsequently route messages
 // between them.
 func (r *Router) Start() error {

@@ -5,8 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/google/gops/agent"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
@@ -83,10 +85,18 @@ func main() {
 		logger.Fatalf("Starting gateway failed: %s", err)
 	}
 	logger.Printf("Gateway(s) started successfully. Now relaying messages")
-	// matterbridge relays until the process is killed and has no shutdown
-	// path, so r.Close() is not called here: the sqlite stores are WAL
-	// journaled and every write is a committed transaction.
-	select {}
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+
+	logger.Printf("Received %s. Shutting down", <-sig)
+
+	if err := r.Stop(); err != nil {
+		logger.Errorf("Shutdown failed: %s", err)
+		os.Exit(1)
+	}
+
+	logger.Printf("Shutdown complete")
 }
 
 // errNoIdentityStore reports an identity link without IdentityStorePath.
