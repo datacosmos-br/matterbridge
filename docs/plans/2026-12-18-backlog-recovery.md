@@ -34,19 +34,18 @@ Epic `matterbridge-d8u` (backlog recuperado) com 15 filhos. Prioridades:
 Próximo comando exato:
 
 ```
-bd update matterbridge-d8u.13 --claim && bd show matterbridge-d8u.13
+bd update matterbridge-d8u.14 --claim && bd show matterbridge-d8u.14
 ```
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
 uploads via webhook (`a6b7f345`); `.6` decisão Teams/Meet; `.7` adoção do
 adbenitez#2044 com prova de regressão (`e4e47bc7`); `.10` matriz de paridade
-(`docs/plans/2026-12-18-bridge-parity-matrix.md`, lacunas .16/.17/.18); `.11`
-CRUD de identidades e setup Dify documentado (triagem em `.19`); `.12` auditoria
-AI-parity com testes do client Dify (`6a622bca`).
-
-Depois de cada fase: atualizar a bead com evidência (comando, cwd, exit code, saída),
-gravar checkpoint no OpenViking e atualizar este cursor antes de trocar de lane.
+(lacunas .16/.17/.18); `.11` CRUD de identidades e setup Dify (triagem em `.19`);
+`.12` auditoria AI-parity (`6a622bca`); `.13` runbook de deploy do Dify.
+Já fechados também `.1`–`.3` (F0). Lacunas abertas: `.14` deploy do matterbridge,
+`.15` harness golden/CI, `.16` reactions, `.17` edit, `.18` testes por bridge,
+`.19` triagem Dify.
 
 ## Notas
 - O DB local do beads estava em schema v62 com `routing.contributor` apontando para

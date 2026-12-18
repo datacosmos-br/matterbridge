@@ -105,3 +105,9 @@ Dify:
   Mattermost/Slack) is a Dify workflow operated outside matterbridge; the
   bridge does not invoke it yet. The contract to reuse is the summary one:
   inputs `channel`, `transcript`, `requested_by`, output `text`.
+
+## Deployment
+
+The Dify platform is deployed from its own Helm chart. See
+[runbooks/dify-deploy.md](runbooks/dify-deploy.md) for the matterbridge-side
+contract, verification and rollback.
