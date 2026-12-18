@@ -38,8 +38,7 @@ duplicates when upstream merges them.
   when startup fails; add signal handling (stop bridges, then close stores).
 - Discord: messages sent through a webhook with file uploads cannot be deleted through the
   webhook, because their IDs are discarded (`webhookSendFilesOnly`).
-- Teams meeting webhook and Google Meet: no consumer; the old scaffolds remain only in
-  `legacy/datacosmos-2026-11`.
+- Teams meeting webhook and Google Meet: decided 2026-12-18 (bead matterbridge-d8u.6) **not to build for now**. No consumer code exists outside the frozen legacy branch, and both need external credentials (Graph app registration, Google Workspace). Revisit when a deployed matterbridge has those credentials; Meet has no general chat API, only transcription ingestion as a Dify fallback.
 - Deployment: no local project deploys matterbridge yet (no chart, gitops manifest or unit).
   Production needs the cluster lane (cosmos-charts/cosmos-gitops), Dify credentials and a
   WhatsApp session.
