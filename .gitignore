@@ -31,3 +31,6 @@ matterbridge.toml
 .codex/
 .cursor/
 .agents/
+
+# Beads / Dolt files (added by bd init)
+*.db
