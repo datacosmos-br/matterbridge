@@ -34,13 +34,14 @@ Epic `matterbridge-d8u` (backlog recuperado) com 15 filhos. Prioridades:
 Próximo comando exato:
 
 ```
-bd update matterbridge-d8u.10 --claim && bd show matterbridge-d8u.10
+bd update matterbridge-d8u.11 --claim && bd show matterbridge-d8u.11
 ```
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
 uploads via webhook (`a6b7f345`); `.6` decisão Teams/Meet; `.7` adoção do
-adbenitez#2044 com prova de regressão (`e4e47bc7`).
+adbenitez#2044 com prova de regressão (`e4e47bc7`); `.10` matriz de paridade
+(`docs/plans/2026-12-18-bridge-parity-matrix.md`, lacunas .16/.17/.18).
 
 Depois de cada fase: atualizar a bead com evidência (comando, cwd, exit code, saída),
 gravar checkpoint no OpenViking e atualizar este cursor antes de trocar de lane.
