@@ -1,0 +1,6 @@
+apiVersion: v2
+name: matterbridge
+description: Matterbridge chat bridge (datacosmos fork)
+type: application
+version: 0.1.0
+appVersion: "1.26.1-dev"
