@@ -1,6 +1,11 @@
 package dify
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -128,4 +133,81 @@ func TestIdentityStoreUnlinkAndList(t *testing.T) {
 	links, err = s.List()
 	require.NoError(t, err)
 	require.Equal(t, []Link{{Account: "b", UserID: "u2", CorpUser: bob}}, links)
+}
+
+func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
+	t.Helper()
+
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+
+	return &Client{endpoint: srv.URL + workflowRunPath, apiKey: "k", http: srv.Client()}
+}
+
+func testSummaryRequest() SummaryRequest {
+	return SummaryRequest{Channel: "gw", Transcript: "a: b", RequestedBy: "alice", IdempotencyKey: "k1"}
+}
+
+func TestClientSummarizeSuccess(t *testing.T) {
+	var (
+		auth, idem string
+		body       workflowRequest
+	)
+
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		idem = r.Header.Get("Idempotency-Key")
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+
+		_, err := fmt.Fprint(w, `{"data":{"status":"succeeded","outputs":{"text":"resumo"}}}`)
+		require.NoError(t, err)
+	})
+
+	text, err := c.Summarize(context.Background(), testSummaryRequest())
+	require.NoError(t, err)
+	require.Equal(t, "resumo", text)
+	require.Equal(t, "Bearer k", auth)
+	require.Equal(t, "k1", idem)
+	require.Equal(t, "gw", body.Inputs.Channel)
+	require.Equal(t, "alice", body.User)
+	require.Equal(t, "blocking", body.ResponseMode)
+}
+
+func TestClientSummarizeHTTPError(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "boom", http.StatusBadRequest)
+	})
+
+	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	require.ErrorIs(t, err, ErrWorkflowStatus)
+}
+
+func TestClientSummarizeDecodeError(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, err := fmt.Fprint(w, `not json`)
+		require.NoError(t, err)
+	})
+
+	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	require.ErrorContains(t, err, "decode workflow response")
+}
+
+func TestClientSummarizeFailedRun(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, err := fmt.Fprint(w, `{"data":{"status":"failed","error":"model down"}}`)
+		require.NoError(t, err)
+	})
+
+	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	require.ErrorIs(t, err, ErrWorkflowResponse)
+}
+
+func TestClientSummarizeEmptyOutput(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, err := fmt.Fprint(w, `{"data":{"status":"succeeded","outputs":{"text":""}}}`)
+		require.NoError(t, err)
+	})
+
+	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	require.ErrorIs(t, err, ErrWorkflowResponse)
 }
