@@ -41,10 +41,34 @@ func (b *Bwhatsapp) reloadContacts() {
 	}
 }
 
+// resolveLID maps a hidden-sender JID (@lid) to its phone-number JID through
+// lookup. WhatsApp increasingly hides senders behind LIDs; without the mapping
+// nicks, avatars and identity links fall back to opaque IDs. When the mapping is
+// unknown the original JID is kept so the message is never dropped.
+func resolveLID(jid types.JID, lookup func(types.JID) (types.JID, error)) types.JID {
+	if jid.Server != types.HiddenUserServer {
+		return jid
+	}
+
+	pn, err := lookup(jid.ToNonAD())
+	if err != nil || pn.IsEmpty() {
+		return jid
+	}
+
+	return pn.ToNonAD()
+}
+
+// senderUser returns the user-facing sender identity: the phone-number JID when
+// WhatsApp hides the sender behind a LID, the raw JID otherwise.
+func (b *Bwhatsapp) senderUser(jid types.JID) types.JID {
+	return resolveLID(jid, func(lid types.JID) (types.JID, error) {
+		return b.wc.Store.LIDs.GetPNForLID(context.Background(), lid)
+	})
+}
+
 func (b *Bwhatsapp) getSenderName(info types.MessageInfo) string {
 	// Parse AD JID
-	var senderJid types.JID
-	senderJid.User, senderJid.Server = info.Sender.User, info.Sender.Server
+	senderJid := b.senderUser(info.Sender)
 
 	sender, exists := b.contacts[senderJid]
 
@@ -69,6 +93,8 @@ func (b *Bwhatsapp) getSenderName(info types.MessageInfo) string {
 }
 
 func (b *Bwhatsapp) getSenderNameFromJID(senderJid types.JID) string {
+	senderJid = b.senderUser(senderJid)
+
 	sender, exists := b.contacts[senderJid]
 
 	if !exists || (sender.FullName == "" && sender.FirstName == "") {
@@ -92,6 +118,8 @@ func (b *Bwhatsapp) getSenderNameFromJID(senderJid types.JID) string {
 }
 
 func (b *Bwhatsapp) getSenderNotify(senderJid types.JID) string {
+	senderJid = b.senderUser(senderJid)
+
 	sender, exists := b.contacts[senderJid]
 
 	if !exists || (sender.FullName == "" && sender.PushName == "" && sender.FirstName == "") {

@@ -43,7 +43,7 @@ func (b *Bwhatsapp) handleUserJoin(event *events.GroupInfo) {
 		senderName := b.getSenderNameFromJID(joinedJid)
 
 		rmsg := config.Message{ //nolint:exhaustruct_v5
-			UserID:   joinedJid.String(),
+			UserID:   b.senderUser(joinedJid).String(),
 			Username: senderName,
 			Channel:  event.JID.String(),
 			Account:  b.Account,
@@ -61,7 +61,7 @@ func (b *Bwhatsapp) handleUserLeave(event *events.GroupInfo) {
 		senderName := b.getSenderNameFromJID(leftJid)
 
 		rmsg := config.Message{ //nolint:exhaustruct_v5
-			UserID:   leftJid.String(),
+			UserID:   b.senderUser(leftJid).String(),
 			Username: senderName,
 			Channel:  event.JID.String(),
 			Account:  b.Account,
@@ -85,7 +85,7 @@ func (b *Bwhatsapp) handleTopicChange(event *events.GroupInfo) {
 	}
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:   senderJid.String(),
+		UserID:   b.senderUser(senderJid).String(),
 		Username: senderName,
 		Channel:  event.JID.String(),
 		Account:  b.Account,
@@ -144,9 +144,9 @@ func (b *Bwhatsapp) handleReactionMessage(msg *events.Message) {
 	senderJID := msg.Info.Sender
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:    senderJID.String(),
+		UserID:    b.senderUser(senderJID).String(),
 		Username:  b.getSenderName(msg.Info),
-		Avatar:    b.userAvatars[senderJID.String()],
+		Avatar:    b.userAvatars[b.senderUser(senderJID).String()],
 		Text:      "reacted with " + reaction.GetText(),
 		Channel:   msg.Info.Chat.String(),
 		Account:   b.Account,
@@ -213,7 +213,7 @@ func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *proto.
 	}
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:   senderJID.String(),
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Text:     text,
 		Channel:  channel.String(),
@@ -224,7 +224,7 @@ func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *proto.
 		ParentID: parentID,
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -247,7 +247,7 @@ func (b *Bwhatsapp) handleImageMessage(msg *events.Message) {
 	}
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:   senderJID.String(),
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -257,7 +257,7 @@ func (b *Bwhatsapp) handleImageMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -311,7 +311,7 @@ func (b *Bwhatsapp) handleStickerMessage(msg *events.Message) {
 	}
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:   senderJID.String(),
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -321,7 +321,7 @@ func (b *Bwhatsapp) handleStickerMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -359,7 +359,7 @@ func (b *Bwhatsapp) handleVideoMessage(msg *events.Message) {
 	}
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:   senderJID.String(),
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -369,7 +369,7 @@ func (b *Bwhatsapp) handleVideoMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -426,7 +426,7 @@ func (b *Bwhatsapp) handleAudioMessage(msg *events.Message) {
 	}
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:   senderJID.String(),
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -436,7 +436,7 @@ func (b *Bwhatsapp) handleAudioMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -484,7 +484,7 @@ func (b *Bwhatsapp) handleDocumentMessage(msg *events.Message) {
 	}
 
 	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:   senderJID.String(),
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -494,7 +494,7 @@ func (b *Bwhatsapp) handleDocumentMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 

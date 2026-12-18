@@ -291,3 +291,48 @@ func TestGetReactionParentIDUnparsableParticipant(t *testing.T) {
 	require.ErrorContains(t, err, "failed to parse reacted message author")
 	assert.Empty(t, parentID)
 }
+
+func TestResolveLID(t *testing.T) {
+	lid := types.NewJID("123456789", types.HiddenUserServer)
+	pn := types.NewJID("5511999990000", types.DefaultUserServer)
+	pnWithDevice := pn
+	pnWithDevice.Device = 3
+
+	lookup := func(mapped types.JID) func(types.JID) (types.JID, error) {
+		return func(got types.JID) (types.JID, error) {
+			assert.Equal(t, lid, got, "lookup must receive the non-AD LID")
+
+			return mapped, nil
+		}
+	}
+
+	t.Run("phone-number JID is left untouched", func(t *testing.T) {
+		called := false
+
+		got := resolveLID(pn, func(types.JID) (types.JID, error) {
+			called = true
+
+			return types.JID{}, nil //nolint:exhaustruct_v5
+		})
+
+		assert.Equal(t, pn, got)
+		assert.False(t, called, "lookup must not run for a non-LID")
+	})
+
+	t.Run("LID maps to its phone number", func(t *testing.T) {
+		got := resolveLID(lid, lookup(pnWithDevice))
+		assert.Equal(t, pn, got, "device suffix is dropped")
+	})
+
+	t.Run("unmapped LID is kept", func(t *testing.T) {
+		got := resolveLID(lid, func(types.JID) (types.JID, error) {
+			return types.JID{}, errReactionWithoutMessage //nolint:exhaustruct_v5
+		})
+		assert.Equal(t, lid, got)
+	})
+
+	t.Run("empty mapping is kept as LID", func(t *testing.T) {
+		got := resolveLID(lid, lookup(types.JID{})) //nolint:exhaustruct_v5
+		assert.Equal(t, lid, got)
+	})
+}
