@@ -1,0 +1,49 @@
+# Backlog recuperado dos planos antigos (Claude, Codex, OpenCode, Kilo)
+
+## Contexto
+Em 2026-12-18 os planos antigos de agente em `~/gpt/matterbridge` foram localizados,
+lidos e adotados:
+
+- `docs/plans/` (Claude): paridade IA (histórico), adoção do upstream (ativo),
+  tracking upstream (ativo) e o plano mestre da sessão de 2026-11-07.
+- `.kilo/plans/1794016694186-matterbridge-ai-parity-plan.md` (Kilo): recuperado do
+  histórico git (`b18ba848`; apagado em `e0979b24`), idêntico ao plano de paridade.
+- Sessões Kilo `ses_e4c45b05` (paridade IA), `ses_e4c44003` (levantamento técnico) e
+  `ses_e4c36152` (merge/vendor/testes).
+- Codex: nenhum plano de matterbridge em `~/.codex/plans` nem nas sessões.
+- OpenCode: nenhum plano de matterbridge em `~/.opencode/plan` ou no storage.
+
+## F0 executado (2026-12-18)
+- `2d16d05e` integrate: merge da tip upstream `3b90c8d4` em `dc/main` (`--no-ff`).
+- `c23105c2` dc: política global CRG absorvida no `.code-review-graphignore`.
+- `e7369480` dc: harness (`.claude/.codex/.cursor/.agents`) fora do tracking; conteúdo
+  recuperado em `~/.local/share/ai-hub/harness-archive/matterbridge/2026-12-18`
+  (inclui o hook `bd prime` do HEAD); diretórios forçados no `.gitignore`.
+- `4123a7bf` chore: integração beads regenerada para bd 1.4.0 (schema v74, roteamento
+  explícito; DB v62 preservado em `.beads/backup/embeddeddolt-v62-2026-12-18`).
+
+## Tracker
+Epic `matterbridge-d8u` (backlog recuperado) com 15 filhos. Prioridades:
+- P2: `.4` shutdown gracioso, `.8` WhatsApp LID→PN, `.9` WhatsApp reactions/poll/sticker/status.
+- P3: `.5` Discord upload delete, `.6` Teams meeting/Meet, `.7` adbenitez#2044,
+  `.10` matriz de paridade, `.11` Dify plugin/CRUD/workflows, `.12` auditoria AI-parity,
+  `.13` Helm Dify, `.14` deploy chart/gitops, `.15` harness golden/CI por tag.
+- P4: `.3` saneamento do tracker (fechado nesta fase).
+
+## Cursor
+Próximo comando exato:
+
+```
+bd update matterbridge-d8u.4 --claim && bd show matterbridge-d8u.4
+```
+
+Depois de cada fase: atualizar a bead com evidência (comando, cwd, exit code, saída),
+gravar checkpoint no OpenViking e atualizar este cursor antes de trocar de lane.
+
+## Notas
+- O DB local do beads estava em schema v62 com `routing.contributor` apontando para
+  `~/.beads-planning`; escritas eram desviadas para lá. `routing.mode: explicit` no
+  `.beads/config.yaml` mantém o tracker no DB do projeto.
+- `bd config list` mostra `sync.remote = upstream` no config do DB, enquanto o
+  `.beads/config.yaml` aponta `git+ssh://git@github.com/datacosmos-br/matterbridge`.
+  Nenhum `bd dolt push` foi feito; revisar antes do primeiro push do tracker.
