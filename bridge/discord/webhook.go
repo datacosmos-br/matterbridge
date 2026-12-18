@@ -72,6 +72,24 @@ func (b *Bdiscord) maybeGetLocalAvatar(msg *config.Message) string {
 	return ""
 }
 
+// recordWebhookIDs records the IDs of messages sent through the webhook (for a
+// later edit or delete) and returns them ";"-joined. Discord message IDs are
+// large numbers, so the join is unambiguous.
+func (b *Bdiscord) recordWebhookIDs(ids ...string) string {
+	recorded := make([]string, 0, len(ids))
+
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+
+		b.webhookMessages.Add(id, struct{}{})
+		recorded = append(recorded, id)
+	}
+
+	return strings.Join(recorded, ";")
+}
+
 func (b *Bdiscord) webhookSendTextOnly(msg *config.Message, channelID string, threadID string) (string, error) {
 	msgParts := helper.ClipOrSplitMessage(msg.Text, MessageLength, b.GetString("MessageClipped"), b.GetInt("MessageSplitMaxCount"))
 	msgIds := []string{}
@@ -89,15 +107,16 @@ func (b *Bdiscord) webhookSendTextOnly(msg *config.Message, channelID string, th
 		if err != nil {
 			return "", err
 		} else {
-			b.webhookMessages.Add(res.ID, struct{}{})
 			msgIds = append(msgIds, res.ID)
 		}
 	}
 	// Exploit that a discord message ID is actually just a large number, so we encode a list of IDs by separating them with ";".
-	return strings.Join(msgIds, ";"), nil
+	return b.recordWebhookIDs(msgIds...), nil
 }
 
-func (b *Bdiscord) webhookSendFilesOnly(msg *config.Message, channelID string, threadID string) error {
+func (b *Bdiscord) webhookSendFilesOnly(msg *config.Message, channelID string, threadID string) (string, error) {
+	msgIds := []string{}
+
 	for _, f := range msg.Extra["file"] {
 		fi := f.(config.FileInfo) //nolint:forcetypeassert
 		file := discordgo.File{
@@ -107,9 +126,9 @@ func (b *Bdiscord) webhookSendFilesOnly(msg *config.Message, channelID string, t
 		}
 		content := fi.Comment
 
-		// The resulting ID is thrown away, so messages with file uploads
-		// can neither be edited nor deleted through the webhook later.
-		_, err := b.transmitter.Send(
+		// Keep the resulting ID so the uploaded message can be edited or
+		// deleted through the webhook later.
+		res, err := b.transmitter.Send(
 			channelID,
 			threadID,
 			&discordgo.WebhookParams{
@@ -122,10 +141,13 @@ func (b *Bdiscord) webhookSendFilesOnly(msg *config.Message, channelID string, t
 		)
 		if err != nil {
 			b.Log.Errorf("Could not send file %#v for message %#v: %s", file, msg, err)
-			return err
+			return b.recordWebhookIDs(msgIds...), err
 		}
+
+		msgIds = append(msgIds, res.ID)
 	}
-	return nil
+
+	return b.recordWebhookIDs(msgIds...), nil
 }
 
 // webhookSend send one or more message via webhook, taking care of file
@@ -133,7 +155,7 @@ func (b *Bdiscord) webhookSendFilesOnly(msg *config.Message, channelID string, t
 // Returns messageID and error.
 func (b *Bdiscord) webhookSend(msg *config.Message, channelID string, threadID string) (string, error) {
 	var (
-		res string
+		ids []string
 		err error
 	)
 
@@ -146,14 +168,24 @@ func (b *Bdiscord) webhookSend(msg *config.Message, channelID string, threadID s
 
 	// We can't send empty messages.
 	if msg.Text != "" {
-		res, err = b.webhookSendTextOnly(msg, channelID, threadID)
+		var textIDs string
+
+		textIDs, err = b.webhookSendTextOnly(msg, channelID, threadID)
+		if textIDs != "" {
+			ids = append(ids, textIDs)
+		}
 	}
 
 	if err == nil && msg.Extra != nil {
-		err = b.webhookSendFilesOnly(msg, channelID, threadID)
+		var fileIDs string
+
+		fileIDs, err = b.webhookSendFilesOnly(msg, channelID, threadID)
+		if fileIDs != "" {
+			ids = append(ids, fileIDs)
+		}
 	}
 
-	return res, err
+	return strings.Join(ids, ";"), err
 }
 
 func (b *Bdiscord) handleEventWebhook(msg *config.Message, channelID string) (string, error) {

@@ -125,3 +125,19 @@ func TestRegisterChannelWebhooksOfForumThreads(t *testing.T) {
 	assert.False(t, b.transmitter.AddWebhook("21", &discordgo.Webhook{ID: "5678"}), //nolint:exhaustruct_v5
 		"The WebhookURL of a forum thread should not be registered under the thread ID")
 }
+
+func TestRecordWebhookIDs(t *testing.T) {
+	webhookMessages := newWebhookMessages(t)
+
+	b := new(Bdiscord)
+	b.webhookMessages = webhookMessages
+
+	assert.Equal(t, "1;2", b.recordWebhookIDs("1", "", "2"))
+	assert.True(t, webhookMessages.Contains("1"))
+	assert.True(t, webhookMessages.Contains("2"))
+	assert.False(t, webhookMessages.Contains(""))
+
+	webhookIDs, botIDs := partitionDeleteIDs("1;2", webhookMessages)
+	assert.Equal(t, []string{"1", "2"}, webhookIDs)
+	assert.Empty(t, botIDs)
+}
