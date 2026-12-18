@@ -9,6 +9,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/binary/proto"
 	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
@@ -39,6 +40,34 @@ func (b *Bwhatsapp) reloadContacts() {
 	if len(allcontacts) > 0 {
 		b.contacts = allcontacts
 	}
+}
+
+// pollCreation returns the poll payload across the E2E envelope versions.
+func pollCreation(msg *waE2E.Message) *waE2E.PollCreationMessage {
+	for _, poll := range []*waE2E.PollCreationMessage{
+		msg.GetPollCreationMessage(),
+		msg.GetPollCreationMessageV2(),
+		msg.GetPollCreationMessageV3(),
+	} {
+		if poll != nil {
+			return poll
+		}
+	}
+
+	return nil
+}
+
+// pollText renders a poll as plain text for bridges without poll support.
+func pollText(poll *waE2E.PollCreationMessage) string {
+	var text strings.Builder
+
+	text.WriteString("Poll: " + poll.GetName())
+
+	for _, option := range poll.GetOptions() {
+		text.WriteString("\n- " + option.GetOptionName())
+	}
+
+	return text.String()
 }
 
 // resolveLID maps a hidden-sender JID (@lid) to its phone-number JID through

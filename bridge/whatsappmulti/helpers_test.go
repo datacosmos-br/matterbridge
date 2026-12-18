@@ -336,3 +336,34 @@ func TestResolveLID(t *testing.T) {
 		assert.Equal(t, lid, got)
 	})
 }
+
+func TestPollText(t *testing.T) {
+	poll := new(waE2E.PollCreationMessage)
+	poll.Name = new("Lunch?")
+
+	first := new(waE2E.PollCreationMessage_Option)
+	first.OptionName = new("pizza")
+	second := new(waE2E.PollCreationMessage_Option)
+	second.OptionName = new("sushi")
+	poll.Options = []*waE2E.PollCreationMessage_Option{first, second}
+
+	assert.Equal(t, "Poll: Lunch?\n- pizza\n- sushi", pollText(poll))
+}
+
+func TestHandleMessageIgnoresStatusBroadcast(t *testing.T) {
+	b := newTestBridge()
+
+	event := new(events.Message)
+	event.Info.Chat = types.StatusBroadcastJID
+	event.Info.Sender = testPeer
+	event.Message = new(waE2E.Message)
+	event.Message.Conversation = new("status text")
+
+	b.handleMessage(event)
+
+	select {
+	case msg := <-b.Remote:
+		t.Fatalf("status broadcast was relayed: %#v", msg)
+	default:
+	}
+}

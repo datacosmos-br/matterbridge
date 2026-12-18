@@ -104,6 +104,13 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 		return
 	}
 
+	// Status updates are broadcasts, not chat messages: bridging them would
+	// fan a story out to every channel.
+	if message.Info.Chat == types.StatusBroadcastJID {
+		b.Log.Debugf("Ignoring status broadcast message %s", message.Info.ID)
+		return
+	}
+
 	b.Log.Debugf("Receiving message %#v", msg)
 
 	switch {
@@ -121,6 +128,12 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 		b.handleStickerMessage(message)
 	case msg.GetReactionMessage() != nil:
 		b.handleReactionMessage(message)
+	case pollCreation(msg) != nil:
+		b.handlePollMessage(message)
+	case msg.GetPollUpdateMessage() != nil:
+		// A vote is encrypted with the poll creation secret and has no
+		// meaning on bridges without poll support.
+		b.Log.Debugf("Ignoring poll vote %s", message.Info.ID)
 	case msg.GetProtocolMessage().Type != nil && msg.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_REVOKE:
 		b.handleDelete(message)
 	}
@@ -154,6 +167,40 @@ func (b *Bwhatsapp) handleReactionMessage(msg *events.Message) {
 		Timestamp: msg.Info.Timestamp,
 		ID:        getMessageIdFormat(senderJID, msg.Info.ID),
 		ParentID:  parentID,
+		Extra:     make(map[string][]any),
+	}
+
+	b.Log.Debugf("<= Sending message from %s on %s to gateway", senderJID, b.Account)
+	b.Log.Debugf("<= Message is %#v", rmsg)
+
+	b.Remote <- rmsg
+}
+
+// handlePollMessage relays a WhatsApp poll as plain text; votes are not bridged.
+func (b *Bwhatsapp) handlePollMessage(msg *events.Message) {
+	poll := pollCreation(msg.Message)
+	if poll == nil {
+		return
+	}
+
+	senderJID := msg.Info.Sender
+	ci := poll.GetContextInfo()
+
+	if senderJID.IsEmpty() && ci.GetParticipant() != "" {
+		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
+	}
+
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:    b.senderUser(senderJID).String(),
+		Username:  b.getSenderName(msg.Info),
+		Avatar:    b.userAvatars[b.senderUser(senderJID).String()],
+		Text:      pollText(poll),
+		Channel:   msg.Info.Chat.String(),
+		Account:   b.Account,
+		Protocol:  b.Protocol,
+		Timestamp: msg.Info.Timestamp,
+		ID:        getMessageIdFormat(senderJID, msg.Info.ID),
+		ParentID:  getParentIdFromCtx(ci),
 		Extra:     make(map[string][]any),
 	}
 
