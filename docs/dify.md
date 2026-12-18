@@ -43,6 +43,16 @@ The flag writes the link to `IdentityStorePath` (replacing any previous link
 of that user) and exits without starting the gateways. A running matterbridge
 sees new links immediately.
 
+To remove a link or inspect the current ones:
+
+```sh
+matterbridge -conf matterbridge.toml -identity-unlink 'whatsapp.corp:5511999990000@s.whatsapp.net'
+matterbridge -conf matterbridge.toml -identity-list
+```
+
+`-identity-unlink` prints whether a link existed; `-identity-list` prints one
+`account:user_id=corp_user` per line.
+
 ## Transcript
 
 Every gateway keeps the last `DifySummaryMessages` text messages received on
@@ -81,3 +91,17 @@ a short failure reply.
 
 The Dify workflow therefore needs the input variables `channel`, `transcript`
 and `requested_by`, and an output variable `text`.
+
+## Dify-side setup
+
+Matterbridge only calls the summary workflow; knowledge and triage live in
+Dify:
+
+- **Jira/Confluence knowledge**: install a custom datasource plugin (Dify 1.9+)
+  with a service-account token and index the Jira/Confluence spaces the group
+  works with. Matterbridge never holds those credentials; per-user access is
+  enforced by the identity link, not by the plugin.
+- **Triage workflow**: group triage (intent, urgency, routing to
+  Mattermost/Slack) is a Dify workflow operated outside matterbridge; the
+  bridge does not invoke it yet. The contract to reuse is the summary one:
+  inputs `channel`, `transcript`, `requested_by`, output `text`.

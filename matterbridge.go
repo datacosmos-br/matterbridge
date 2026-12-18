@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"runtime"
@@ -29,6 +30,10 @@ var (
 
 	flagIdentityLink = flag.String("identity-link", "",
 		"link a chat user to a corporate user in IdentityStorePath and exit (account:user_id=corp_user)")
+	flagIdentityUnlink = flag.String("identity-unlink", "",
+		"remove a chat user link from IdentityStorePath and exit (account:user_id)")
+	flagIdentityList = flag.Bool("identity-list", false,
+		"list the chat user links in IdentityStorePath and exit")
 )
 
 func main() {
@@ -64,6 +69,26 @@ func main() {
 		}
 
 		logger.Printf("Linked identity %s", *flagIdentityLink)
+
+		return
+	}
+
+	if *flagIdentityUnlink != "" {
+		removed, err := unlinkIdentity(cfg.BridgeValues().General.IdentityStorePath, *flagIdentityUnlink)
+		if err != nil {
+			logger.Fatalf("Unlinking identity failed: %s", err)
+		}
+
+		logger.Printf("Unlinked identity %s (existed: %t)", *flagIdentityUnlink, removed)
+
+		return
+	}
+
+	if *flagIdentityList {
+		err := listIdentities(cfg.BridgeValues().General.IdentityStorePath, os.Stdout)
+		if err != nil {
+			logger.Fatalf("Listing identities failed: %s", err)
+		}
 
 		return
 	}
@@ -120,6 +145,61 @@ func linkIdentity(path, spec string) error {
 	}
 
 	return errors.Join(store.Link(link), store.Close())
+}
+
+// unlinkIdentity removes the link "account:user_id" from the identity database
+// at path, reporting whether a link existed.
+func unlinkIdentity(path, ref string) (bool, error) {
+	if path == "" {
+		return false, errNoIdentityStore
+	}
+
+	account, userID, ok := strings.Cut(ref, ":")
+	if !ok || account == "" || userID == "" {
+		return false, fmt.Errorf("%w %q: expected account:user_id", dify.ErrInvalidLink, ref)
+	}
+
+	store, err := dify.OpenIdentityStore(path)
+	if err != nil {
+		return false, err
+	}
+
+	removed, unlinkErr := store.Unlink(account, userID)
+
+	return removed, errors.Join(unlinkErr, store.Close())
+}
+
+// listIdentities prints every identity link of the database at path to out,
+// one "account:user_id=corp_user" per line.
+func listIdentities(path string, out io.Writer) error {
+	if path == "" {
+		return errNoIdentityStore
+	}
+
+	store, err := dify.OpenIdentityStore(path)
+	if err != nil {
+		return err
+	}
+
+	links, listErr := store.List()
+
+	closeErr := store.Close()
+	if closeErr != nil {
+		return errors.Join(listErr, closeErr)
+	}
+
+	if listErr != nil {
+		return listErr
+	}
+
+	for _, l := range links {
+		_, err := fmt.Fprintf(out, "%s:%s=%s\n", l.Account, l.UserID, l.CorpUser)
+		if err != nil {
+			return fmt.Errorf("list identities: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func setupLogger() *logrus.Logger {

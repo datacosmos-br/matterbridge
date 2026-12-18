@@ -95,3 +95,37 @@ func TestTranscriptKeepsMostRecent(t *testing.T) {
 	require.Equal(t, []Line{{"b", "2"}, {"c", "3"}}, tr.Lines())
 	require.Equal(t, "b: 2\nc: 3\n", Format(tr.Lines()))
 }
+
+func TestIdentityStoreUnlinkAndList(t *testing.T) {
+	const (
+		alice = "alice"
+		bob   = "bob"
+	)
+
+	s, err := OpenIdentityStore(filepath.Join(t.TempDir(), "identities.sqlite"))
+	require.NoError(t, err)
+
+	defer func() { require.NoError(t, s.Close()) }()
+
+	require.NoError(t, s.Link(Link{Account: "b", UserID: "u2", CorpUser: bob}))
+	require.NoError(t, s.Link(Link{Account: "a", UserID: "u1", CorpUser: alice}))
+
+	links, err := s.List()
+	require.NoError(t, err)
+	require.Equal(t, []Link{
+		{Account: "a", UserID: "u1", CorpUser: alice},
+		{Account: "b", UserID: "u2", CorpUser: bob},
+	}, links)
+
+	removed, err := s.Unlink("a", "u1")
+	require.NoError(t, err)
+	require.True(t, removed)
+
+	removed, err = s.Unlink("a", "u1")
+	require.NoError(t, err)
+	require.False(t, removed)
+
+	links, err = s.List()
+	require.NoError(t, err)
+	require.Equal(t, []Link{{Account: "b", UserID: "u2", CorpUser: bob}}, links)
+}

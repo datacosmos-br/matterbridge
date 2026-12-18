@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS identities (
 type IdentityStore struct {
 	db *sql.DB
 
-	selectUser, upsertUser *sql.Stmt
+	selectUser, upsertUser, deleteUser *sql.Stmt
 }
 
 // OpenIdentityStore opens (creating if needed) the identity database at path.
@@ -40,6 +40,10 @@ func OpenIdentityStore(path string) (*IdentityStore, error) {
 	if err == nil {
 		s.upsertUser, err = sqlitedb.Prepare(db, `INSERT INTO identities (account, user_id, corp_user) VALUES (?, ?, ?)
 			ON CONFLICT (account, user_id) DO UPDATE SET corp_user = excluded.corp_user`)
+	}
+
+	if err == nil {
+		s.deleteUser, err = sqlitedb.Prepare(db, `DELETE FROM identities WHERE account = ? AND user_id = ?`)
 	}
 
 	if err != nil {
@@ -76,9 +80,49 @@ func (s *IdentityStore) Link(l Link) error {
 	return nil
 }
 
+// Unlink removes the link of userID on account, reporting whether one existed.
+func (s *IdentityStore) Unlink(account, userID string) (bool, error) {
+	res, err := s.deleteUser.ExecContext(context.Background(), account, userID)
+	if err != nil {
+		return false, fmt.Errorf("unlink %s on %s: %w", userID, account, err)
+	}
+
+	removed, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("unlink %s on %s: %w", userID, account, err)
+	}
+
+	return removed > 0, nil
+}
+
+// List returns every identity link, ordered by account and user ID.
+func (s *IdentityStore) List() ([]Link, error) {
+	rows, err := s.db.QueryContext(context.Background(),
+		`SELECT account, user_id, corp_user FROM identities ORDER BY account, user_id`)
+	if err != nil {
+		return nil, fmt.Errorf("list identities: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var links []Link
+
+	for rows.Next() {
+		var l Link
+
+		err := rows.Scan(&l.Account, &l.UserID, &l.CorpUser)
+		if err != nil {
+			return nil, fmt.Errorf("list identities: %w", err)
+		}
+
+		links = append(links, l)
+	}
+
+	return links, rows.Err()
+}
+
 // Close closes the database.
 func (s *IdentityStore) Close() error {
-	return sqlitedb.CloseAll(s.db, s.selectUser, s.upsertUser)
+	return sqlitedb.CloseAll(s.db, s.selectUser, s.upsertUser, s.deleteUser)
 }
 
 // ErrInvalidLink reports a malformed identity link.
