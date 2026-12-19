@@ -55,6 +55,12 @@ exit 0): os três seguem BLOQUEADOS no operador e o próximo comando continua o
 mesmo. Resposta humana ao upstream#270 preparada em `.26`, não postada; nenhuma
 branch publicada ou apagada sem autorização.
 
+Upstream (19/12/2026 15:04, dc/main `ef315de9`, `make check` exit 0):
+`matterbridge-org/matterbridge#270` foi FECHADO em 19/12/2026 sem aceite (o
+último comentário segue sendo o de poVoq em 07/11). Nenhum PR upstream será
+aberto; as branches `upstream/*` ficam preservadas até autorização de poda. O PR
+#27 (docs, base `master`) foi aberto por outra sessão e não foi tocado.
+
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
 uploads via webhook (`a6b7f345`); `.6` decisão Teams/Meet; `.7` adoção do
