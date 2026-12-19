@@ -89,6 +89,21 @@ func (b *Bvk) Send(msg config.Message) (string, error) {
 		return "", err
 	}
 
+	// Delete message: IDs are conversation message IDs (see the send below).
+	if msg.Event == config.EventMsgDelete {
+		if msg.ID == "" {
+			return "", nil
+		}
+
+		_, err = b.c.MessagesDelete(api.Params{
+			"peer_id":             peerID,
+			"cmids":               msg.ID,
+			"delete_for_everyone": 1,
+		})
+
+		return "", err
+	}
+
 	params := api.Params{}
 
 	text := msg.Username + msg.Text
@@ -111,7 +126,7 @@ func (b *Bvk) Send(msg config.Message) (string, error) {
 
 		res, e := b.c.MessagesSendPeerIDs(params)
 		if e != nil {
-			return "", err
+			return "", e
 		}
 
 		return strconv.Itoa(res[0].ConversationMessageID), nil

@@ -29,14 +29,14 @@ implemented somewhere in the bridge, not that every path works.
 | matrix | ✓ | ✓ | ✓ | – | ✓ | – | ✓ |
 | mattermost | ✓ | ✓ | ✓ | ✓ | – | ✓ | – |
 | msteams | ✓ | ✓ | – | ✓ | – | – | ✓ |
-| mumble | – | ✓ | – | – | – | – | – |
+| mumble | – | ✓ | – | – | – | – | ✓ |
 | nctalk | – | ✓ | ✓ | – | – | – | – |
 | rocketchat | – | ✓ | ✓ | – | – | – | – |
 | slack | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
 | sshchat | – | ✓ | ✓ | – | – | – | – |
 | stoat | – | ✓ | ✓ | – | – | – | – |
 | telegram | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
-| vk | – | ✓ | – | – | – | – | – |
+| vk | – | ✓ | ✓ | – | – | – | ✓ |
 | whatsappmulti | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ |
 | xmpp | – | ✓ | ✓ | ✓ | ✓ | – | – |
 | zulip | – | ✓ | ✓ | – | – | – | – |
@@ -55,6 +55,7 @@ implemented somewhere in the bridge, not that every path works.
   stoat, vk, xmpp, zulip.
 - **File**: msteams uploads to the channel files folder and references the
   item; live Graph proof needs Teams credentials.
-- **Delete**: mumble and vk do not handle delete events.
+- **Delete**: vk deletes conversation message IDs; mumble has no message
+  delete operation in the protocol (documented in the bridge).
 
 Maintenance priority per the plan: Discord, Slack, WhatsApp, Teams, Meet.
