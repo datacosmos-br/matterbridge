@@ -15,7 +15,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +37,7 @@ const (
 
 var (
 	errNoURL     = errors.New("URL is not set")
+	errBadURL    = errors.New("URL must be an absolute http or https URL with a host")
 	errBadSecret = errors.New("secret must be " + secretPrefix + " followed by base64")
 	errBadStatus = errors.New("webhook endpoint answered with a non-2xx status")
 )
@@ -60,6 +63,11 @@ func (b *Bwebhook) Connect() error {
 		return errNoURL
 	}
 
+	parsed, err := url.Parse(b.url)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return fmt.Errorf("%w: %q", errBadURL, b.url)
+	}
+
 	secret, err := decodeSecret(b.GetString("Secret"))
 	if err != nil {
 		return err
@@ -72,7 +80,14 @@ func (b *Bwebhook) Connect() error {
 		timeout = time.Duration(seconds) * time.Second
 	}
 
-	b.client = &http.Client{Timeout: timeout}
+	// Keep the gateway-provided client (http_proxy support); only bound the timeout.
+	b.client = &http.Client{}
+	if b.HttpClient != nil {
+		c := *b.HttpClient
+		b.client = &c
+	}
+
+	b.client.Timeout = timeout
 
 	b.Log.Infof("Delivering messages to %s", b.url)
 
@@ -140,6 +155,13 @@ func (b *Bwebhook) Send(msg config.Message) (string, error) {
 	resp, err := b.client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("delivering %s: %w", id, err)
+	}
+
+	_, err = io.Copy(io.Discard, resp.Body)
+	if err != nil {
+		_ = resp.Body.Close()
+
+		return "", fmt.Errorf("reading response of %s: %w", id, err)
 	}
 
 	err = resp.Body.Close()
