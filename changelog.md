@@ -49,6 +49,7 @@
   - matterbridge is now built with whatsappmulti backend enabled by default, unless the `nowhatsappmulti` build tag is passed
   - Docker images are now automatically built and published to `ghcr.io/matterbridge-org/matterbridge` ([#86](https://github.com/matterbridge-org/matterbridge/pull/86))
   - matterbridge will now apply a default `RemoteNickFormat` setting of `"[{PROTOCOL}] <{NICK}> "` which may be overridden by individual bridge settings, environment variables, or the `General` section of the config file, fulfilling the enhancement requested at ([#162](https://github.com/matterbridge-org/matterbridge/issues/162))
+  - emoji reactions can now be bridged with the new `Reactions` setting (off by default): in both directions for discord, slack, matrix, mattermost and whatsapp, and to fluxer and stoat. See the `Reactions` section in [docs/settings.md](docs/settings.md) for the permissions each platform needs.
 - matrix
   - Supports MSC4144/puppeting ([#232](https://github.com/matterbridge-org/matterbridge/pulls/232)). See also [MSC4144](https://github.com/matrix-org/matrix-spec-proposals/pulls/4144). Note that this is useless unless you have a client that can display these. Clients that don't will fall back to displaying e.g. `Nick: msg`.
   - the Viper configuration functions have been updated to defer a panic-handling function instead of deferring their RWMutex RUnlock calls.  This became necessary due to the new "SetVal" function, which may be used to override a configuration setting; this is now the first time a write lock has been used within the config package.  Otherwise, obtaining a write lock could have caused matterbridge to behave as a single-threaded application, due to the numerous RLock calls made from multiple bridges during runtime.
@@ -77,7 +78,6 @@
 - whatsapp
   - legacy `whatsapp` backend has been deprecated in favor of `whatsappmulti` ([#32](https://github.com/matterbridge-org/matterbridge/issues/32)) ; this is not a breaking change and will not affect your existing settings
   - whatsappmulti: stickers received from WhatsApp are now relayed as `.webp` image attachments
-  - `whatsappmulti` now relays emoji reactions as a reply to the reacted message, with the text "reacted with <emoji>"; removed reactions are not relayed
 - slack
   - added support for using socket mode Events API to receive messages for bridging instead of RTM.
     this allows new slack bridge to be set up using modern slack apps and its tokens; see the slack docs for setup instructions ([#149](https://github.com/matterbridge-org/matterbridge/pull/149)).

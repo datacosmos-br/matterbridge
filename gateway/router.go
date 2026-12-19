@@ -245,6 +245,10 @@ func (r *Router) routeMessage(msg config.Message) {
 		msg.Timestamp = time.Now()
 		gw.modifyMessage(&msg)
 
+		if msg.IsReaction() {
+			gw.recordReaction(&msg)
+		}
+
 		if !filesHandled {
 			gw.handleFiles(&msg)
 			handleFilesComment(&msg)
@@ -264,8 +268,9 @@ func (r *Router) routeMessage(msg config.Message) {
 
 		// Only record a message that is unknown both as a source and as a
 		// destination: edits and deletes, from any bridge, keep resolving to
-		// the record of the original message.
-		if msg.ID != "" && canonical == "" {
+		// the record of the original message. A reaction's ID is the message
+		// it refers to, not a new message.
+		if msg.ID != "" && canonical == "" && !msg.IsReaction() {
 			err := gw.messages.add(msg.Protocol+" "+msg.ID, gw.sourceMsgID(&msg), msgIDs)
 			if err != nil {
 				r.logger.Errorf("Storing message map of %s %s failed: %s", msg.Protocol, msg.ID, err)

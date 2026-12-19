@@ -217,6 +217,10 @@ func (gw *Gateway) ignoreEvent(event string, dest *bridge.Bridge) bool {
 		if !dest.GetBool("ShowTopicChange") && !dest.GetBool("SyncTopic") {
 			return true
 		}
+	case config.EventReactionAdd, config.EventReactionRemove:
+		if !reactionsEnabled(dest) {
+			return true
+		}
 	}
 	return false
 }
@@ -237,6 +241,11 @@ func (gw *Gateway) skipDest(rmsg *config.Message, dest *bridge.Bridge) bool {
 	}
 
 	if gw.ignoreEvent(rmsg.Event, dest) {
+		return true
+	}
+
+	// A reaction with a custom emoji, emptied by modifyMessage.
+	if rmsg.IsReaction() && rmsg.Text == "" {
 		return true
 	}
 
