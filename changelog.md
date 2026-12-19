@@ -29,6 +29,9 @@
 
 ## New Features
 
+- api
+  - `GET /api/gateways` lists the enabled gateways the API account belongs to, with only
+    gateway, account and channel identifiers ([#212](https://github.com/matterbridge-org/matterbridge/issues/212))
 - general
   - matterbridge output now colors log level for easier log reading ([#25](https://github.com/matterbridge-org/matterbridge/pull/25))
   - new HTTP helpers are common to all bridges, and allow overriding specific settings ([#59](https://github.com/matterbridge-org/matterbridge/pull/59))

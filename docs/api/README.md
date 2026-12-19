@@ -116,6 +116,21 @@ $ curl http://localhost:4242/api/stream
 
 At connect you first get a `api_connected` event, then you'll get a http stream of json messages
 
+### List gateways (GET /api/gateways)
+
+Returns the enabled gateways this API account belongs to, so a client can find the
+`gateway` (and `channel`) values to post to. Only identifiers are returned: gateway
+names, member accounts, channel names and their direction (`in`, `out` or `inout`).
+Channel options, webhook URLs and tokens are never included.
+
+```bash
+$ curl http://localhost:4242/api/gateways
+```
+
+```json
+[{"name":"gateway1","channels":[{"account":"api.myapi","channel":"api","direction":"inout"},{"account":"discord.mydiscord","channel":"general","direction":"inout"}]}]
+```
+
 ### Send message (POST /api/message)
 
 We now post a `test` message from `randomuser` to the gateway `gateway1`

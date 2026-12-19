@@ -82,6 +82,7 @@ func New(cfg *bridge.Config) bridge.Bridger {
 
 	e.GET("/api/health", b.handleHealthcheck)
 	e.GET("/api/messages", b.handleMessages)
+	e.GET("/api/gateways", b.handleGateways)
 	e.GET("/api/stream", b.handleStream)
 	e.GET("/api/websocket", b.handleWebsocket)
 	e.POST("/api/message", b.handlePostMessage)
