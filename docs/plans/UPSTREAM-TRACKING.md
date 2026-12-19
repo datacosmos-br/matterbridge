@@ -1,8 +1,9 @@
 # Upstream tracking (datacosmos fork)
 
-State on 2026-11-07, after PR #3 integrated everything into `master`. This file is the
-record of what is still external: branches proposed (or proposable) to
-matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
+State on 2026-11-07, after PR #3 integrated everything into `master`; follow-ups
+reconciled against `dc/main` on 2026-12-19. This file is the record of what is still
+external: branches proposed (or proposable) to matterbridge-org/matterbridge,
+related upstream issues, and known follow-ups.
 
 ## Upstream conversation
 
@@ -34,15 +35,20 @@ duplicates when upstream merges them.
 
 ## Known follow-ups
 
-- Graceful shutdown: `matterbridge.go` has no shutdown path, so `Router.Close()` only runs
-  when startup fails; add signal handling (stop bridges, then close stores).
-- Discord: messages sent through a webhook with file uploads cannot be deleted through the
-  webhook, because their IDs are discarded (`webhookSendFilesOnly`).
+Reconciled on 2026-12-19 against `dc/main`:
+
+- Graceful shutdown: **resolved** (`739b3366`, bead matterbridge-d8u.4).
+  `matterbridge.go` handles SIGINT/SIGTERM, stops the bridges and closes the stores;
+  a local smoke run exits 0 after SIGTERM.
+- Discord webhook file uploads: **resolved** (`a6b7f345`, bead matterbridge-d8u.5).
+  `webhookSendFilesOnly` records the message IDs and `deleteMessage` deletes them
+  through the webhook token.
 - Teams meeting webhook and Google Meet: decided 2026-12-18 (bead matterbridge-d8u.6) **not to build for now**. No consumer code exists outside the frozen legacy branch, and both need external credentials (Graph app registration, Google Workspace). Revisit when a deployed matterbridge has those credentials; Meet has no general chat API, only transcription ingestion as a Dify fallback.
-- Deployment: no local project deploys matterbridge yet (no chart, gitops manifest or unit).
-  Production needs the cluster lane (cosmos-charts/cosmos-gitops), Dify credentials and a
-  WhatsApp session.
-- Harvest source: the 42wim-era contributor branches that still had unique commits are
-  listed in the legacy record; their commits remain fetchable by SHA from the GitHub fork
-  network, and the old fork is frozen as `legacy/datacosmos-2026-11`
-  (tag `legacy-datacosmos-2026-11-07`).
+- Deployment: the Helm chart is in `deploy/helm/matterbridge` (validated with
+  `helm lint` and `helm template`). The real deployment is blocked in
+  matterbridge-d8u.24 on the cluster lane (cosmos-charts/cosmos-gitops), Dify
+  credentials and a WhatsApp session. Owner: operator.
+- Harvest source: informational. The 42wim-era contributor branches that still had
+  unique commits are listed in the legacy record; their commits remain fetchable by
+  SHA from the GitHub fork network, and the old fork is frozen as
+  `legacy/datacosmos-2026-11` (tag `legacy-datacosmos-2026-11-07`).
