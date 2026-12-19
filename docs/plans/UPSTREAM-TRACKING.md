@@ -1,6 +1,6 @@
 # Upstream tracking (datacosmos fork)
 
-State on 2026-11-07, after PR #3 integrated everything into `master`. This file is the
+State on 2026-12-19, after PR #3 integrated everything into `master`. This file is the
 record of what is still external: branches proposed (or proposable) to
 matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
 
@@ -29,10 +29,14 @@ Fork-only (not proposed): persistent message map and opt-out (`gateway/messagema
 `gateway/optout.go`), cross-platform delete propagation, governance and `make` tooling.
 The embedded Dify summaries and identity store were removed on 2026-12-19: per
 cosmos-main ADR-145 matterbridge is transport only, and summaries/identity belong to an
-external agent that reaches the bridge through its API, webhooks and MCP.
+external agent that reaches the bridge through its API, webhooks and MCP. The MCP sidecar
+lives in `contrib/matterbridge-hub`.
 
-Adopted from upstream ahead of merge: #139 (matrix), #170 (discord attachments). Drop the
-duplicates when upstream merges them.
+Adopted from upstream ahead of merge: #139 (matrix), #170 (discord attachments), #283,
+#176, #177, #217, #229, #284. Drop the duplicates when upstream merges them.
+
+Reviewed on 2026-12-19 and not adopted: #135 (conflicts with this fork); skipped: #174,
+#223, #134, #288.
 
 ## Known follow-ups
 

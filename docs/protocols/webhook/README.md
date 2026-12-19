@@ -7,7 +7,9 @@ Each delivery is one JSON message, with the same fields as the api bridge (`text
 `username`, `gateway`, `channel`, `event`, `id`, ...), and these headers, as specified by
 [Standard Webhooks](https://www.standardwebhooks.com/):
 
-- `Webhook-Id`: unique id of the delivery (`msg_<hex>`), also stored as the message ID
+- `Webhook-Id`: unique id of the delivery (`msg_<hex>`). Use this header as the delivery
+  identifier: the payload `id` is the original message id, empty for a new message and,
+  for an edit or delete, the `Webhook-Id` of the original message's delivery
 - `Webhook-Timestamp`: Unix seconds when it was sent
 - `Webhook-Signature`: `v1,<base64 HMAC-SHA256>` of `<id>.<timestamp>.<body>`, present
   only when `Secret` is set
