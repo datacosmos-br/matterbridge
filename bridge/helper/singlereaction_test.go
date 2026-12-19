@@ -42,6 +42,10 @@ func TestSingleReaction(t *testing.T) {
 		"a removal on an unknown message removes the bot's reaction": {
 			{thumbsUp, false, "", true},
 		},
+		"a removal on an unknown message is not remembered": {
+			{thumbsUp, false, "", true},
+			{thumbsUp, false, "", true},
+		},
 	}
 
 	for name, steps := range tests {

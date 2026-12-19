@@ -31,13 +31,13 @@ func (s *SingleReaction) Update(messageID, emoji string, add bool) (string, bool
 		wanted = append(wanted, emoji)
 	}
 
-	s.wanted.Add(messageID, wanted)
-
 	// Nothing known about the message, for example after a restart: a removal still
-	// removes the bot's reaction.
+	// removes the bot's reaction, but there is nothing worth remembering.
 	if !known && !add {
 		return "", true
 	}
+
+	s.wanted.Add(messageID, wanted)
 
 	return last(wanted), last(wanted) != shown
 }
