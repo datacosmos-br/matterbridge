@@ -71,6 +71,10 @@
 
 ## Bugfixes
 
+- api
+  - every `/api/stream` client now receives every message; before, connected clients took turns
+    on one shared buffer and each saw only part of the traffic, and a stream emptied the buffer
+    read by `/api/messages`
 - general
   - when downloading a file attachment from a remote HTTP server, matterbridge will now error if
     the return code is not 200 to avoid saving trash data ([#20](https://github.com/matterbridge-org/matterbridge/pull/20))

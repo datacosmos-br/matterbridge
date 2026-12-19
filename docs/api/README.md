@@ -114,7 +114,10 @@ $ curl http://localhost:4242/api/stream
 {"text":"test","channel":"general","username":"wim","userid":"227183123686215680","avatar":"https://cdn.discordapp.com/avatars/227183947686215680/bd0e6c7fe63274597a4684884891b79d.jpg","account":"discord.mydiscord","event":"","protocol":"","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:48:42.506629373+01:00","id":"","Extra":null}
 ```
 
-At connect you first get a `api_connected` event, then you'll get a http stream of json messages
+At connect you first get a `api_connected` event, then you'll get a http stream of json messages,
+one per line. Every connected client receives every message sent after it connected; a stream
+does not consume the buffer returned by `/api/messages`. A client that falls more than 100
+messages behind loses the oldest ones it has not read (logged as a warning).
 
 ### Send message (POST /api/message)
 
