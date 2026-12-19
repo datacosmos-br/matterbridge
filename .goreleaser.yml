@@ -1,41 +1,62 @@
+version: 2
+
 release:
   prerelease: auto
   name_template: "{{.ProjectName}} v{{.Version}}"
 
 builds:
-- env:
-    - CGO_ENABLED=0
-  goos:
-    - freebsd
-    - windows
-    - darwin
-    - linux
-    - dragonfly
-    - netbsd
-    - openbsd
-  goarch:
-    - amd64
-    - arm
-    - arm64
-    - 386
-  goarm:
-    - 6
-    - 7
-  ldflags:
-    - -s -w -X github.com/matterbridge-org/matterbridge/version.GitHash={{.ShortCommit}}
+  - id: matterbridge
+    binary: matterbridge
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -tags=goolm
+    # Explicit list: the pure-Go sqlite driver (modernc.org/libc) does not build for
+    # freebsd/386, freebsd/arm, netbsd or dragonfly.
+    targets:
+      - linux_amd64
+      - linux_arm64
+      - linux_arm_6
+      - linux_arm_7
+      - linux_386
+      - darwin_amd64
+      - darwin_arm64
+      - windows_amd64
+      - windows_arm64
+      - windows_386
+      - freebsd_amd64
+      - freebsd_arm64
+      - openbsd_amd64
+      - openbsd_arm64
+    ldflags:
+      - -s -w -X github.com/matterbridge-org/matterbridge/version.GitHash={{.ShortCommit}}
+  # MCP and configuration sidecar (own Go module).
+  - id: matterbridge-hub
+    binary: matterbridge-hub
+    dir: contrib/matterbridge-hub
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - windows
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
 
 archives:
-  -
-    id: matterbridge
-    builds:
-    - matterbridge
-    name_template: "{{ .Binary }}-{{ .Version }}-{{ .Os }}-{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
-    format: binary
-    files:
-      - none*
-    replacements:
-      386: 32bit
-      amd64: 64bit
+  - id: binaries
+    ids:
+      - matterbridge
+      - matterbridge-hub
+    name_template: >-
+      {{ .Binary }}-{{ .Version }}-{{ .Os }}-
+      {{- if eq .Arch "amd64" }}64bit{{ else if eq .Arch "386" }}32bit{{ else }}{{ .Arch }}{{ end }}
+      {{- if .Arm }}v{{ .Arm }}{{ end }}
+    formats:
+      - binary
 
 checksum:
   name_template: 'checksums.txt'

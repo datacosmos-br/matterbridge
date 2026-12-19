@@ -1,0 +1,56 @@
+# Example configuration for the Cosmos conversation-robot pilot.
+#
+# No secret lives in this file. Each secret is read from the environment,
+# using matterbridge's MATTERBRIDGE_<PROTOCOL>_<NAME>_<SETTING> override:
+#
+#   MATTERBRIDGE_API_HUB_TOKEN          token of the api account below
+#   MATTERBRIDGE_WEBHOOK_HOOK_SECRET    whsec_ signing secret of the webhook account
+#   MATTERBRIDGE_DISCORD_COSMOS_TOKEN   Discord bot token
+#
+# The WhatsApp account has no token: its session is created once by scanning the
+# QR code printed in the log, and is kept in SessionFile on the persistent volume.
+# Replace every CHANGE-ME value before use.
+
+[general]
+RemoteNickFormat="[{PROTOCOL}] <{NICK}> "
+
+# REST API and stream for agents and the matterbridge-hub sidecar.
+[api.hub]
+BindAddress="0.0.0.0:8080"
+Buffer=1000
+RemoteNickFormat="{NICK}"
+
+# Outbound signed deliveries to cosmos-hook (Standard Webhooks).
+[webhook.hook]
+URL="CHANGE-ME"  # cosmos-hook receiver endpoint
+Timeout=10
+
+[whatsapp.pilot]
+Number="CHANGE-ME"
+SessionFile="/data/whatsapp-pilot"
+RemoteNickFormat="*{NICK}*: "
+
+[discord.cosmos]
+Server="CHANGE-ME"
+AutoWebhooks=true
+RemoteNickFormat="{NICK}"
+
+[[gateway]]
+name="pilot"
+enable=true
+
+  [[gateway.inout]]
+  account="whatsapp.pilot"
+  channel="CHANGE-ME@g.us"
+
+  [[gateway.inout]]
+  account="discord.cosmos"
+  channel="CHANGE-ME"
+
+  [[gateway.inout]]
+  account="api.hub"
+  channel="api"
+
+  [[gateway.out]]
+  account="webhook.hook"
+  channel="hook"
