@@ -11,7 +11,8 @@
 The Stoat bot will need the following permissions to ensure you don't run into
 `MissingPermissions` errors: Manage Customization, Manage Role, Change
 Nickname, Change Avatar, View Channel, Read Message History, Send Messages,
-Manage Messages, Send Embeds, Upload Files, Masquerade, and Bypass Slowmode
+Manage Messages, Invite Others, Send Embeds, Upload Files, Masquerade, React,
+Mention Everyone, Mention Roles, Bypass Slowmode, and Use External Emojis
 
 To assign it permissions, you will need to create a new role, assign the role
 these permissions, save the role, and then grant the bot the newly created role
