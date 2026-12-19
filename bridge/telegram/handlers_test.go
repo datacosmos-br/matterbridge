@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -55,6 +56,68 @@ func TestHandleUploadFileFailsWhenCommentIsNotSent(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	b := newTestBridge(t, srv)
+
+	data := []byte("file")
+	msg := config.Message{Extra: map[string][]any{"file": {config.FileInfo{
+		Name:    "a.jpg",
+		Data:    &data,
+		Comment: strings.Repeat("a", captionLimit+1),
+	}}}}
+
+	_, err := b.handleUploadFile(&msg, 1, 0, 0)
+	require.Error(t, err)
+	assert.False(t, mediaSent.Load(), "the file was sent without its comment")
+}
+
+func TestDeleteRemovesTheCommentSentWithTheFiles(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		deleted []string
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "getMe":
+			_, _ = io.WriteString(w, `{"ok":true,"result":{"id":1,"is_bot":true,"first_name":"bot"}}`)
+		case "sendMessage":
+			_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":5,"date":0,"chat":{"id":1}}}`)
+		case "sendMediaGroup":
+			_, _ = io.WriteString(w, `{"ok":true,"result":[`+
+				`{"message_id":7,"date":0,"chat":{"id":1}},{"message_id":8,"date":0,"chat":{"id":1}}]}`)
+		case "deleteMessage":
+			mu.Lock()
+			defer mu.Unlock()
+
+			deleted = append(deleted, r.FormValue("message_id"))
+
+			_, _ = io.WriteString(w, `{"ok":true,"result":true}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	b := newTestBridge(t, srv)
+
+	data := []byte("file")
+	msg := config.Message{Extra: map[string][]any{"file": {
+		config.FileInfo{Name: "a.jpg", Data: &data, Comment: strings.Repeat("a", captionLimit+1)},
+		config.FileInfo{Name: "b.jpg", Data: &data},
+	}}}
+
+	id, err := b.handleUploadFile(&msg, 1, 0, 0)
+	require.NoError(t, err)
+
+	_, err = b.handleDelete(&config.Message{ID: id}, 1)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"5", "7", "8"}, deleted, "the bridged messages were not all deleted")
+}
+
+// newTestBridge returns a bridge whose Telegram API is served by srv.
+func newTestBridge(t *testing.T, srv *httptest.Server) *Btelegram {
+	t.Helper()
+
 	api, err := tgbotapi.NewBotAPIWithAPIEndpoint("token", srv.URL+"/bot%s/%s")
 	require.NoError(t, err)
 
@@ -65,16 +128,5 @@ func TestHandleUploadFileFailsWhenCommentIsNotSent(t *testing.T) {
 	br.Config = config.NewConfigFromString(logger, []byte("[telegram.test]\n"))
 	br.Log = logger.WithField("prefix", "telegram")
 
-	b := &Btelegram{c: api, Config: &bridge.Config{Bridge: br}, avatarMap: map[string]string{}}
-
-	data := []byte("file")
-	msg := config.Message{Extra: map[string][]any{"file": {config.FileInfo{
-		Name:    "a.jpg",
-		Data:    &data,
-		Comment: strings.Repeat("a", captionLimit+1),
-	}}}}
-
-	_, err = b.handleUploadFile(&msg, 1, 0, 0)
-	require.Error(t, err)
-	assert.False(t, mediaSent.Load(), "the file was sent without its comment")
+	return &Btelegram{c: api, Config: &bridge.Config{Bridge: br}, avatarMap: map[string]string{}}
 }
