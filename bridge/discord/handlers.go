@@ -267,6 +267,12 @@ func (b *Bdiscord) messageCreate(s *discordgo.Session, m *discordgo.MessageCreat
 		return
 	}
 
+	// A message carrying an edit timestamp edits an existing message: the
+	// gateway resolves ID to the copy on each destination.
+	if m.EditedTimestamp != nil {
+		rmsg.Event = config.EventMsgEdit
+	}
+
 	// if no attachments, send the message as-is
 	if len(m.Attachments) == 0 {
 		b.Log.Debugf("<= Sending message from %s on %s to gateway", m.Author.Username, b.Account)

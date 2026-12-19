@@ -375,6 +375,11 @@ func (b *Bwhatsapp) Send(msg config.Message) (string, error) {
 
 	b.Log.Debugf("=> Receiving %#v", msg)
 
+	// Edit message: ID is the target and Text the new content.
+	if msg.Event == config.EventMsgEdit {
+		return b.sendEdit(groupJID, msg.ID, msg.Text)
+	}
+
 	// Delete message
 	if msg.Event == config.EventMsgDelete {
 		if msg.ID == "" {
@@ -386,17 +391,6 @@ func (b *Bwhatsapp) Send(msg config.Message) (string, error) {
 		_, err := b.wc.RevokeMessage(context.Background(), groupJID, msg.ID)
 
 		return "", err
-	}
-
-	// Edit message
-	if msg.ID != "" {
-		b.Log.Debugf("updating message with id %s", msg.ID)
-
-		if b.GetString("editsuffix") != "" {
-			msg.Text += b.GetString("EditSuffix")
-		} else {
-			msg.Text += " (edited)"
-		}
 	}
 
 	// Handle Upload a file

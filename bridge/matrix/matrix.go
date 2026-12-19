@@ -591,6 +591,7 @@ func (b *Bmatrix) handleEdit(ev *event.Event, rmsg config.Message) bool {
 	}
 
 	rmsg.ID = relation.EventID.String()
+	rmsg.Event = config.EventMsgEdit
 	rmsg.Text = newContent.Body
 	b.Remote <- rmsg
 

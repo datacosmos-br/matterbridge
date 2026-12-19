@@ -266,6 +266,20 @@ func (b *Bwhatsapp) sendReaction(chat types.JID, msg config.Message) (string, er
 	return "", nil
 }
 
+// sendEdit replaces the content of messageID in chat with text. An edit
+// creates no message of its own, so it returns "".
+func (b *Bwhatsapp) sendEdit(chat types.JID, messageID types.MessageID, text string) (string, error) {
+	if messageID == "" {
+		return "", nil
+	}
+
+	edit := b.wc.BuildEdit(chat, messageID, &waE2E.Message{Conversation: &text})
+
+	_, err := b.wc.SendMessage(context.Background(), chat, edit, whatsmeow.SendRequestExtra{ID: b.wc.GenerateMessageID()})
+
+	return "", err
+}
+
 func (b *Bwhatsapp) parseMessageID(id string) (*Replyable, error) {
 	// No message ID in case action is executed on a message sent before the bridge was started
 	// and then the bridge cache doesn't have this message ID mapped

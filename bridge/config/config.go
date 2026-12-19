@@ -33,6 +33,9 @@ const (
 	EventGetChannelMembers = "get_channel_members"
 	EventNoticeIRC         = "notice_irc"
 	EventReaction          = "reaction"
+	// EventMsgEdit edits the message in ID: Text is the new content and no
+	// new message is created.
+	EventMsgEdit = "msg_edit"
 )
 
 const ParentIDNotFound = "msg-parent-not-found"
