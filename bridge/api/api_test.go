@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -131,7 +133,7 @@ func newTestAPI(remote chan config.Message) *API {
 	}
 	api.mrouter = melody.New()
 
-	api.mrouter.HandleMessage(func(s *melody.Session, msg []byte) {
+	api.mrouter.HandleMessage(func(_ *melody.Session, msg []byte) {
 		var message config.Message
 
 		message.Channel = apiChannel
@@ -141,7 +143,7 @@ func newTestAPI(remote chan config.Message) *API {
 			return
 		}
 
-		api.handleWebsocketMessage(message, s)
+		api.handleWebsocketMessage(message)
 	})
 
 	return api
@@ -241,4 +243,160 @@ func TestPostMessageEditAndDelete(t *testing.T) {
 	code, sent := postMessage(t, api, remote, `{"event":"msg_delete","username":"user","gateway":"gw"}`)
 	require.Equal(t, http.StatusBadRequest, code)
 	require.Empty(t, sent.Username, "a delete without id must not reach the gateway")
+}
+
+// flushSendWriter is a ResponseWriter that runs onFirstFlush on its first
+// Flush, the moment a stream client has just received its greeting, and
+// reports every Write on writes.
+type flushSendWriter struct {
+	*httptest.ResponseRecorder
+
+	writes       chan []byte
+	onFirstFlush func()
+}
+
+func (w *flushSendWriter) Write(p []byte) (int, error) {
+	w.writes <- append([]byte(nil), p...)
+
+	return w.ResponseRecorder.Write(p)
+}
+
+func (w *flushSendWriter) Flush() {
+	if f := w.onFirstFlush; f != nil {
+		w.onFirstFlush = nil
+
+		f()
+	}
+
+	w.ResponseRecorder.Flush()
+}
+
+// nextWrite returns the next chunk the stream handler wrote.
+func nextWrite(t *testing.T, writes chan []byte) []byte {
+	t.Helper()
+
+	select {
+	case data := <-writes:
+		return data
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the stream to write")
+
+		return nil
+	}
+}
+
+// TestStreamDeliversMessageSentRightAfterGreeting checks that a message sent
+// as soon as the greeting is flushed reaches the stream client.
+func TestStreamDeliversMessageSentRightAfterGreeting(t *testing.T) {
+	api := newTestAPI(make(chan config.Message))
+
+	const text = "right after greeting"
+
+	var sendErr error
+
+	w := &flushSendWriter{
+		ResponseRecorder: httptest.NewRecorder(),
+		writes:           make(chan []byte, 8),
+	}
+	w.onFirstFlush = func() {
+		_, sendErr = api.Send(config.Message{Text: text, Username: "user"})
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/stream", nil)
+	e := echo.New()
+	done := make(chan error, 1)
+
+	go func() { done <- api.handleStream(e.NewContext(req, w)) }()
+
+	var greet struct {
+		Event string `json:"event"`
+	}
+
+	require.NoError(t, json.Unmarshal(nextWrite(t, w.writes), &greet))
+	require.Equal(t, config.EventAPIConnected, greet.Event)
+
+	var msg struct {
+		Text string `json:"text"`
+	}
+
+	require.NoError(t, json.Unmarshal(nextWrite(t, w.writes), &msg))
+	require.Equal(t, text, msg.Text)
+
+	cancel()
+	require.NoError(t, <-done)
+	require.NoError(t, sendErr)
+}
+
+// TestStreamQueueDropsOldest checks that a full stream queue loses its oldest
+// message, not the newest one.
+func TestStreamQueueDropsOldest(t *testing.T) {
+	api := newTestAPI(make(chan config.Message))
+
+	queue := api.subscribe()
+
+	t.Cleanup(func() { api.unsubscribe(queue) })
+
+	for i := 1; i <= streamQueueSize+1; i++ {
+		_, err := api.Send(config.Message{Text: "msg-" + strconv.Itoa(i), Username: "user"})
+		require.NoError(t, err)
+	}
+
+	texts := make([]string, 0, streamQueueSize)
+
+	for len(queue) > 0 {
+		var msg struct {
+			Text string `json:"text"`
+		}
+
+		require.NoError(t, json.Unmarshal(<-queue, &msg))
+
+		texts = append(texts, msg.Text)
+	}
+
+	require.Len(t, texts, streamQueueSize)
+	require.Equal(t, "msg-2", texts[0])
+	require.Equal(t, "msg-"+strconv.Itoa(streamQueueSize+1), texts[len(texts)-1])
+}
+
+// TestWebsocketEchoesMessageWithID checks that a WebSocket client gets its
+// own message back with the ID assigned to it.
+func TestWebsocketEchoesMessageWithID(t *testing.T) {
+	api := newTestAPI(make(chan config.Message, 1))
+	e := echo.New()
+	e.GET("/", api.handleWebsocket)
+
+	server := httptest.NewServer(e)
+	defer server.Close()
+
+	url := "ws" + strings.TrimPrefix(server.URL, "http") + "/"
+	conn, response, err := websocket.DefaultDialer.Dial(url, nil)
+
+	if response != nil {
+		defer func() { _ = response.Body.Close() }()
+	}
+
+	require.NoError(t, err)
+
+	defer func() { _ = conn.Close() }()
+
+	const text = "echo me"
+
+	body := `{"text":"` + text + `","username":"user","gateway":"gw"}`
+	require.NoError(t, conn.WriteMessage(websocket.TextMessage, []byte(body)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
+
+	_, data, err := conn.ReadMessage()
+	require.NoError(t, err)
+
+	var echoed struct {
+		Text string `json:"text"`
+		ID   string `json:"id"`
+	}
+
+	require.NoError(t, json.Unmarshal(data, &echoed))
+	require.Equal(t, text, echoed.Text)
+	require.NotEmpty(t, echoed.ID)
 }

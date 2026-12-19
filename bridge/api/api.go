@@ -56,7 +56,7 @@ func New(cfg *bridge.Config) bridge.Bridger {
 	e.HidePort = true
 
 	b.mrouter = melody.New()
-	b.mrouter.HandleMessage(func(s *melody.Session, msg []byte) {
+	b.mrouter.HandleMessage(func(_ *melody.Session, msg []byte) {
 		message := config.Message{}
 
 		// Default value for Channel, might get overridden
@@ -67,7 +67,8 @@ func New(cfg *bridge.Config) bridge.Bridger {
 			b.Log.Errorf("failed to decode message from byte[] '%s'", string(msg))
 			return
 		}
-		b.handleWebsocketMessage(message, s)
+
+		b.handleWebsocketMessage(message)
 	})
 	b.mrouter.HandleConnect(func(session *melody.Session) {
 		greet := b.getGreeting()
@@ -155,7 +156,20 @@ func (b *API) Send(msg config.Message) (string, error) {
 		select {
 		case queue <- line:
 		default:
-			b.Log.Warnf("dropping message from %s for a slow stream client", msg.Username)
+			// The queue is full: drop its oldest message to make room. Send
+			// holds b.Lock and is the only producer, so the second send
+			// always finds a free slot.
+			b.Log.Warnf("dropping the oldest queued message for a slow stream client to deliver one from %s", msg.Username)
+
+			select {
+			case <-queue:
+			default:
+			}
+
+			select {
+			case queue <- line:
+			default:
+			}
 		}
 	}
 
@@ -243,6 +257,11 @@ func (b *API) getGreeting() config.Message {
 }
 
 func (b *API) handleStream(c echo.Context) error {
+	// Subscribe before greeting, so no message sent once the client has the
+	// greeting is missed.
+	queue := b.subscribe()
+	defer b.unsubscribe(queue)
+
 	c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	c.Response().WriteHeader(http.StatusOK)
 
@@ -252,9 +271,6 @@ func (b *API) handleStream(c echo.Context) error {
 	}
 
 	c.Response().Flush()
-
-	queue := b.subscribe()
-	defer b.unsubscribe(queue)
 
 	for {
 		select {
@@ -296,7 +312,7 @@ func (b *API) unsubscribe(queue chan []byte) {
 	delete(b.streams, queue)
 }
 
-func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) {
+func (b *API) handleWebsocketMessage(message config.Message) {
 	message.Protocol = apiChannel
 	message.Account = b.Account
 	message.Timestamp = time.Now()
@@ -312,7 +328,8 @@ func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) 
 		b.Log.Errorf("failed to encode message for loopback '%v'", message)
 		return
 	}
-	_ = b.mrouter.BroadcastOthers(data, s)
+	// Echo to the sender too, so it learns the ID assigned to its message.
+	_ = b.mrouter.Broadcast(data)
 
 	b.Log.Debugf("Sending websocket message from %s on %s to gateway", message.Username, apiChannel)
 	b.Remote <- message
