@@ -74,6 +74,7 @@
   - Add new Fluxer bridge ([#146](https://github.com/matterbridge-org/matterbridge/pull/146))
 - stoat
   - Add new Stoat bridge ([#261](https://github.com/matterbridge-org/matterbridge/pull/261))
+  - Now includes support for self-hosted Stoat instances ([#265](https://github.com/matterbridge-org/matterbridge/pull/265))
 
 ## Bugfixes
 
@@ -130,6 +131,7 @@
 - matrix: mautrix updated to v0.29.1-0.20260722181210 ([#248](https://github.com/matterbridge-org/matterbridge/pull/248))
 - xmpp: go-xmpp updated to xmppo/go-xmpp v0.3.1
 - whatsapp: whatsmeow updated to v20260722203353 ([#13](https://github.com/matterbridge-org/matterbridge/pull/13) thanks @alvindimas05, [#248](https://github.com/matterbridge-org/matterbridge/pull/248))
+- whatsapp: whatsmeow updated to v20261130232652, fixing the WhatsApp 405 client outdated error ([#281](https://github.com/matterbridge-org/matterbridge/pull/281))
 
 ## Minor changes
 

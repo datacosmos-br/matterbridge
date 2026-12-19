@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	apiChannel     = "api"
 	channel2       = "channel2"
 	channelOmitted = ""
 )
@@ -121,11 +120,11 @@ func TestHandleWebsocketChannel(t *testing.T) {
 
 func newTestAPI(remote chan config.Message) *API {
 	logger := logrus.New()
-	br := &bridge.Bridge{} //nolint:exhaustruct_v5
+	br := &bridge.Bridge{}
 	br.Account = "api.test"
 	br.Log = logger.WithField("prefix", "api")
 
-	api := &API{} //nolint:exhaustruct_v5
+	api := &API{}
 	api.Config = &bridge.Config{
 		Bridge: br,
 		Remote: remote,

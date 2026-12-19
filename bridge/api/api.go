@@ -20,6 +20,9 @@ import (
 	ring "github.com/zfjagann/golang-ring"
 )
 
+// apiChannel is the channel and protocol name of messages entering through this bridge.
+const apiChannel = "api"
+
 type API struct {
 	Messages ring.Ring
 	sync.RWMutex
@@ -48,8 +51,8 @@ func New(cfg *bridge.Config) bridge.Bridger {
 	b.mrouter.HandleMessage(func(s *melody.Session, msg []byte) {
 		message := config.Message{}
 
-		// Default value for Channel, might get overriden
-		message.Channel = "api"
+		// Default value for Channel, might get overridden
+		message.Channel = apiChannel
 
 		err := json.Unmarshal(msg, &message)
 		if err != nil {
@@ -146,15 +149,15 @@ func (b *API) handleHealthcheck(c echo.Context) error {
 func (b *API) handlePostMessage(c echo.Context) error {
 	message := config.Message{}
 
-	// Default value for Channel, might get overriden
-	message.Channel = "api"
+	// Default value for Channel, might get overridden
+	message.Channel = apiChannel
 
 	if err := c.Bind(&message); err != nil {
 		return err
 	}
 
 	// these values are fixed
-	message.Protocol = "api"
+	message.Protocol = apiChannel
 	message.Account = b.Account
 	message.ID = ""
 	message.Timestamp = time.Now()
@@ -189,7 +192,8 @@ func (b *API) handlePostMessage(c echo.Context) error {
 		fi.Data = &data
 		message.Extra["file"][i] = fi
 	}
-	b.Log.Debugf("Sending message from %s on %s to gateway", message.Username, "api")
+
+	b.Log.Debugf("Sending message from %s on %s to gateway", message.Username, apiChannel)
 	b.Remote <- message
 	return c.JSON(http.StatusOK, message)
 }
@@ -236,7 +240,7 @@ func (b *API) handleStream(c echo.Context) error {
 }
 
 func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) {
-	message.Protocol = "api"
+	message.Protocol = apiChannel
 	message.Account = b.Account
 	message.ID = ""
 	message.Timestamp = time.Now()
@@ -248,7 +252,7 @@ func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) 
 	}
 	_ = b.mrouter.BroadcastOthers(data, s)
 
-	b.Log.Debugf("Sending websocket message from %s on %s to gateway", message.Username, "api")
+	b.Log.Debugf("Sending websocket message from %s on %s to gateway", message.Username, apiChannel)
 	b.Remote <- message
 }
 
