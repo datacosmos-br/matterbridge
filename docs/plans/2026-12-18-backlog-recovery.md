@@ -23,7 +23,7 @@ lidos e adotados:
   explícito; DB v62 preservado em `.beads/backup/embeddeddolt-v62-2026-12-18`).
 
 ## Tracker
-Epic `matterbridge-d8u` (backlog recuperado) com 15 filhos. Prioridades:
+Epic `matterbridge-d8u` (backlog recuperado) com 19 filhos. Prioridades:
 - P2: `.4` shutdown gracioso, `.8` WhatsApp LID→PN, `.9` WhatsApp reactions/poll/sticker/status.
 - P3: `.5` Discord upload delete, `.6` Teams meeting/Meet, `.7` adbenitez#2044,
   `.10` matriz de paridade, `.11` Dify plugin/CRUD/workflows, `.12` auditoria AI-parity,
@@ -34,7 +34,7 @@ Epic `matterbridge-d8u` (backlog recuperado) com 15 filhos. Prioridades:
 Próximo comando exato:
 
 ```
-bd update matterbridge-d8u.17 --claim && bd show matterbridge-d8u.17
+bd update matterbridge-d8u.18 --claim && bd show matterbridge-d8u.18
 ```
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
@@ -45,8 +45,10 @@ adbenitez#2044 com prova de regressão (`e4e47bc7`); `.10` matriz de paridade;
 AI-parity (`6a622bca`); `.13` runbook de deploy do Dify; `.14` chart Helm do
 matterbridge; `.15` harness golden de isolamento por destino + CI por tag ja
 coberto; `.16` reactions entre Discord, Slack e WhatsApp (`240b17a9`, make check
-exit 0).
-Abertos: `.17` edit, `.18` testes por bridge, `.19` triagem Dify.
+exit 0); `.17` protocolo de edit `EventMsgEdit` roteado e consumido por 9 bridges
+(`c513280c`, make check exit 0); `.19` comando de triagem Dify com testes
+httptest (`2f898aad`, make check exit 0).
+Abertos: `.18` testes por bridge (P4).
 
 ## Notas
 - O DB local do beads estava em schema v62 com `routing.contributor` apontando para

@@ -43,6 +43,7 @@ func (b *Btelegram) handleUpdate(rmsg *config.Message, message, posted, edited *
 	// edited channel message
 	if edited != nil && !b.GetBool("EditDisable") {
 		message = edited
+		rmsg.Event = config.EventMsgEdit
 		rmsg.Text = rmsg.Text + message.Text + b.GetString("EditSuffix")
 	}
 	return message

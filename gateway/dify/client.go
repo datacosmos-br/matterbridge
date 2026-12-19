@@ -22,15 +22,15 @@ var (
 	ErrWorkflowResponse = errors.New("invalid workflow response")
 )
 
-// SummaryRequest is one summary request sent to the workflow.
-type SummaryRequest struct {
-	Channel        string // gateway the summary is requested for
+// WorkflowRequest is one request sent to a Dify workflow.
+type WorkflowRequest struct {
+	Channel        string // gateway the workflow is requested for
 	Transcript     string // recent messages, see Format
 	RequestedBy    string // corporate user of the requester
 	IdempotencyKey string // identity of the requesting message
 }
 
-// Client runs the summary workflow of a Dify application.
+// Client runs a workflow of a Dify application.
 type Client struct {
 	endpoint string
 	apiKey   string
@@ -39,9 +39,16 @@ type Client struct {
 
 // NewClient returns a client for the workflow configured in s.
 func NewClient(s Settings) *Client {
+	return NewClientWithKey(s, s.APIKey)
+}
+
+// NewClientWithKey returns a client for the workflow configured in s,
+// authenticating with apiKey: a second Dify application (triage) has its own
+// key but shares the endpoint.
+func NewClientWithKey(s Settings, apiKey string) *Client {
 	return &Client{
 		endpoint: s.URL.JoinPath(workflowRunPath).String(),
-		apiKey:   s.APIKey,
+		apiKey:   apiKey,
 		http:     &http.Client{Timeout: s.WorkflowTimeout},
 	}
 }
@@ -68,8 +75,8 @@ type workflowResponse struct {
 	} `json:"data"`
 }
 
-// Summarize runs the workflow in blocking mode and returns its outputs.text.
-func (c *Client) Summarize(ctx context.Context, req SummaryRequest) (string, error) {
+// Run runs the workflow in blocking mode and returns its outputs.text.
+func (c *Client) Run(ctx context.Context, req WorkflowRequest) (string, error) {
 	body, err := json.Marshal(workflowRequest{
 		Inputs: workflowInputs{
 			Channel:     req.Channel,

@@ -266,25 +266,18 @@ func (b *Bwhatsapp) sendReaction(chat types.JID, msg config.Message) (string, er
 	return "", nil
 }
 
-// editMessage replaces the text of the message msg.ID points to. An edit has
-// no message ID of its own, so it returns "".
-func (b *Bwhatsapp) editMessage(chat types.JID, msg config.Message) (string, error) {
-	// A message sent before the bridge started has no ID in the cache.
-	replyInfo, _ := b.parseMessageID(msg.ID)
-	if replyInfo.MessageID == "" {
+// sendEdit replaces the content of messageID in chat with text. An edit
+// creates no message of its own, so it returns "".
+func (b *Bwhatsapp) sendEdit(chat types.JID, messageID types.MessageID, text string) (string, error) {
+	if messageID == "" {
 		return "", nil
 	}
 
-	text := msg.Text
-	content := &waE2E.Message{Conversation: &text}
-	message := b.wc.BuildEdit(chat, replyInfo.MessageID, content)
+	edit := b.wc.BuildEdit(chat, messageID, &waE2E.Message{Conversation: &text})
 
-	_, err := b.wc.SendMessage(context.Background(), chat, message, whatsmeow.SendRequestExtra{ID: b.wc.GenerateMessageID()})
-	if err != nil {
-		return "", err
-	}
+	_, err := b.wc.SendMessage(context.Background(), chat, edit, whatsmeow.SendRequestExtra{ID: b.wc.GenerateMessageID()})
 
-	return "", nil
+	return "", err
 }
 
 func (b *Bwhatsapp) parseMessageID(id string) (*Replyable, error) {

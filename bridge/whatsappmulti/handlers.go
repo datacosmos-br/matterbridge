@@ -113,6 +113,12 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 
 	b.Log.Debugf("Receiving message %#v", msg)
 
+	// An edit carries the ID of the edited message and its new content.
+	if message.IsEdit {
+		b.handleEditMessage(message)
+		return
+	}
+
 	switch {
 	case msg.Conversation != nil || msg.ExtendedTextMessage != nil:
 		b.handleTextMessage(message.Info, msg)
@@ -174,6 +180,49 @@ func (b *Bwhatsapp) handleReactionMessage(msg *events.Message) {
 	b.Log.Debugf("<= Message is %#v", rmsg)
 
 	b.Remote <- rmsg
+}
+
+// handleEditMessage relays the new content of an edited message.
+func (b *Bwhatsapp) handleEditMessage(message *events.Message) {
+	text := editText(message.Message)
+	if text == "" {
+		// Edits of media or captions are not bridged: only text has a
+		// portable representation.
+		b.Log.Debugf("Ignoring edit %s without text content", message.Info.ID)
+		return
+	}
+
+	senderJID := message.Info.Sender
+
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
+		Username: b.getSenderName(message.Info),
+		Text:     text,
+		Channel:  message.Info.Chat.String(),
+		Account:  b.Account,
+		Protocol: b.Protocol,
+		Event:    config.EventMsgEdit,
+		ID:       getMessageIdFormat(senderJID, message.Info.ID),
+		Extra:    make(map[string][]any),
+	}
+
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
+		rmsg.Avatar = avatarURL
+	}
+
+	b.Log.Debugf("<= Sending message from %s on %s to gateway", senderJID, b.Account)
+	b.Log.Debugf("<= Message is %#v", rmsg)
+
+	b.Remote <- rmsg
+}
+
+// editText returns the text content of an edited message.
+func editText(msg *waE2E.Message) string {
+	if text := msg.GetConversation(); text != "" {
+		return text
+	}
+
+	return msg.GetExtendedTextMessage().GetText()
 }
 
 // handlePollMessage relays a WhatsApp poll as plain text; votes are not bridged.

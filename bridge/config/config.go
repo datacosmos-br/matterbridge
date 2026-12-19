@@ -27,13 +27,15 @@ const (
 	EventRejoinChannels    = "rejoin_channels"
 	EventUserAction        = "user_action"
 	EventMsgDelete         = "msg_delete"
-	EventMsgEdit           = "msg_edit"
 	EventFileDelete        = "file_delete"
 	EventAPIConnected      = "api_connected"
 	EventUserTyping        = "user_typing"
 	EventGetChannelMembers = "get_channel_members"
 	EventNoticeIRC         = "notice_irc"
 	EventReaction          = "reaction"
+	// EventMsgEdit edits the message in ID: Text is the new content and no
+	// new message is created.
+	EventMsgEdit = "msg_edit"
 )
 
 const ParentIDNotFound = "msg-parent-not-found"
@@ -245,11 +247,13 @@ type Protocol struct {
 	// Seconds during which a delete event echoing a delete sent by the
 	// gateway is dropped (general), see docs/settings.md.
 	DeleteEchoWindow int // general
-	// On-demand group summaries through Dify (general), see docs/dify.md.
+	// On-demand group summaries and triage through Dify (general), see docs/dify.md.
 	DifyURL             string // general
 	DifyAPIKey          string // general
+	DifyTriageAPIKey    string // general
 	DifyWorkflowTimeout int    // general, seconds
 	DifySummaryCommand  string // general
+	DifyTriageCommand   string // general
 	DifySummaryMessages int    // general
 	IdentityStorePath   string // general
 }

@@ -10,8 +10,10 @@ implemented somewhere in the bridge, not that every path works.
 - Reply: `ParentID` is read or written by the bridge.
 - File: handles `Extra["file"]` / `config.FileInfo`.
 - Delete: emits or consumes `config.EventMsgDelete`.
-- Edit: **no bridge has it**. There is no `EventMsgEdit` in the codebase; an edit
-  is relayed as a new message (WhatsApp appends "(edited)").
+- Edit: `EventMsgEdit` is emitted by discord, slack, telegram, matrix,
+  mattermost, fluxer and whatsappmulti, and consumed (edited by ID) by
+  discord, slack, telegram, matrix, mattermost, rocketchat, zulip, fluxer and
+  whatsappmulti.
 - Reactions: emits or consumes reaction events.
 - Threads: thread/forum identifiers in the bridge code.
 - Captions: media captions.
@@ -26,7 +28,7 @@ implemented somewhere in the bridge, not that every path works.
 | mastodon | ✓ | ✓ | ✓ | – | – | – | – |
 | matrix | ✓ | ✓ | ✓ | – | ✓ | – | ✓ |
 | mattermost | ✓ | ✓ | ✓ | ✓ | – | ✓ | – |
-| msteams | ✓ | – | – | ✓ | – | – | – |
+| msteams | ✓ | – | – | ✓ | – | – | ✓ |
 | mumble | – | ✓ | – | – | – | – | – |
 | nctalk | – | ✓ | ✓ | – | – | – | – |
 | rocketchat | – | ✓ | ✓ | – | – | – | – |
@@ -41,8 +43,8 @@ implemented somewhere in the bridge, not that every path works.
 
 ## Gaps (tracked)
 
-- **Edit protocol**: absent everywhere; needs a gateway event before any bridge
-  can support it.
+- **Edit protocol**: `EventMsgEdit` exists and is targeted through the message
+  map. Bridges without edit support still post the new text as a message.
 - **Reactions**: the gateway relays `EventReaction` to bridges that declare
   `bridgemap.ReactionSupport` (discord, slack, whatsappmulti, mattermost on the
   receive side). Reaction removals are not relayed. Upstream PR #189

@@ -9,5 +9,4 @@ var (
 	UserTypingSupport   = map[string]struct{}{}
 	SanitizeNickSupport = map[string]struct{}{}
 	ReactionSupport     = map[string]struct{}{}
-	EditSupport         = map[string]struct{}{}
 )

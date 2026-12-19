@@ -292,6 +292,14 @@ func TestGetReactionParentIDUnparsableParticipant(t *testing.T) {
 	assert.Empty(t, parentID)
 }
 
+func TestEditText(t *testing.T) {
+	assert.Equal(t, "new", editText(&waE2E.Message{Conversation: new("new")}))
+	assert.Equal(t, "extended", editText(&waE2E.Message{
+		ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: new("extended")},
+	}))
+	assert.Empty(t, editText(&waE2E.Message{}))
+}
+
 func TestReactionTarget(t *testing.T) {
 	b := &Bwhatsapp{}
 

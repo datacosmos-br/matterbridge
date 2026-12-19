@@ -214,6 +214,13 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		}
 
 		msg.ID = id
+
+		// An edit changes an existing message: without a target there is
+		// nothing to edit on the destination.
+		if rmsg.Event == config.EventMsgEdit && msg.ID == "" {
+			gw.logger.Debugf("=> Not sending edit of %s %s to %s (%s): edited message not found", rmsg.Protocol, rmsg.ID, dest.Account, channel.Name)
+			return "", nil
+		}
 	}
 
 	if dest.Protocol == apiProtocol {
@@ -246,13 +253,6 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 	// A reaction without its target message cannot be placed on the other side.
 	if msg.Event == config.EventReaction && msg.ParentID == config.ParentIDNotFound {
 		gw.logger.Debugf("=> Not sending reaction of %s %s to %s (%s): reacted message not found", rmsg.Protocol, rmsg.ParentID, dest.Account, channel.Name)
-		return "", nil
-	}
-
-	// An edit without its target message cannot be applied on the other side,
-	// and must never fall back to sending the new text as a message.
-	if msg.Event == config.EventMsgEdit && msg.ID == "" {
-		gw.logger.Debugf("=> Not sending edit of %s %s to %s (%s): edited message not found", rmsg.Protocol, rmsg.ID, dest.Account, channel.Name)
 		return "", nil
 	}
 

@@ -148,7 +148,11 @@ func (b *Bdiscord) messageUpdate(s *discordgo.Session, m *discordgo.MessageUpdat
 		}
 
 		b.Log.Debugf("Sending edit message")
-		b.handleMessageCreate(s, &discordgo.MessageCreate{Message: m.Message}, config.EventMsgEdit)
+		m.Content += b.GetString("EditSuffix")
+		msg := &discordgo.MessageCreate{
+			Message: m.Message,
+		}
+		b.messageCreate(s, msg)
 	}
 }
 
@@ -192,12 +196,6 @@ func (b *Bdiscord) handleQuote(s *discordgo.Session, m *discordgo.Message, msg s
 }
 
 func (b *Bdiscord) messageCreate(s *discordgo.Session, m *discordgo.MessageCreate) { //nolint:unparam
-	b.handleMessageCreate(s, m, "")
-}
-
-// handleMessageCreate relays a Discord message to the gateway. event is ""
-// for a new message or config.EventMsgEdit for an edit of message m.ID.
-func (b *Bdiscord) handleMessageCreate(s *discordgo.Session, m *discordgo.MessageCreate, event string) {
 	if m.GuildID != b.guildID {
 		b.Log.Debugf("Ignoring messageCreate because it originates from a different guild")
 		return
@@ -213,7 +211,7 @@ func (b *Bdiscord) handleMessageCreate(s *discordgo.Session, m *discordgo.Messag
 		return
 	}
 
-	rmsg := config.Message{Account: b.Account, Avatar: "https://cdn.discordapp.com/avatars/" + m.Author.ID + "/" + m.Author.Avatar + ".jpg", UserID: "@" + m.Author.Username, ID: m.ID, Event: event, Extra: make(map[string][]any)} // here we use .jpg over .webp for wider support across bridges and clients in general. discord automatically converts as needed anyhow.
+	rmsg := config.Message{Account: b.Account, Avatar: "https://cdn.discordapp.com/avatars/" + m.Author.ID + "/" + m.Author.Avatar + ".jpg", UserID: "@" + m.Author.Username, ID: m.ID, Extra: make(map[string][]any)} // here we use .jpg over .webp for wider support across bridges and clients in general. discord automatically converts as needed anyhow.
 
 	b.Log.Debugf("== Receiving event %#v", m.Message)
 
@@ -228,10 +226,23 @@ func (b *Bdiscord) handleMessageCreate(s *discordgo.Session, m *discordgo.Messag
 
 	// set channel name
 	rmsg.Channel = b.getChannelName(m.ChannelID)
-	rmsg.Username = b.messageUsername(m)
+
+	fromWebhook := m.WebhookID != ""
+	if !fromWebhook && !b.GetBool("UseUserName") {
+		rmsg.Username = b.getNick(m.Author, m.GuildID)
+	} else {
+		rmsg.Username = m.Author.Username
+		if !fromWebhook && b.GetBool("UseDiscriminator") {
+			rmsg.Username += "#" + m.Author.Discriminator
+		}
+	}
 
 	// if we have embedded content add it to text
-	rmsg.Text += b.embedText(m.Message)
+	if b.GetBool("ShowEmbeds") && m.Message.Embeds != nil {
+		for _, embed := range m.Message.Embeds {
+			rmsg.Text += b.handleEmbed(embed)
+		}
+	}
 
 	// do we have a /me action
 	var ok bool
@@ -256,6 +267,12 @@ func (b *Bdiscord) handleMessageCreate(s *discordgo.Session, m *discordgo.Messag
 		return
 	}
 
+	// A message carrying an edit timestamp edits an existing message: the
+	// gateway resolves ID to the copy on each destination.
+	if m.EditedTimestamp != nil {
+		rmsg.Event = config.EventMsgEdit
+	}
+
 	// if no attachments, send the message as-is
 	if len(m.Attachments) == 0 {
 		b.Log.Debugf("<= Sending message from %s on %s to gateway", m.Author.Username, b.Account)
@@ -267,12 +284,6 @@ func (b *Bdiscord) handleMessageCreate(s *discordgo.Session, m *discordgo.Messag
 	}
 
 	// We process attachments last, after all pre-processing is done
-	b.relayAttachments(m, rmsg)
-}
-
-// relayAttachments downloads the attachments of m in the background and relays
-// rmsg once they are added.
-func (b *Bdiscord) relayAttachments(m *discordgo.MessageCreate, rmsg config.Message) {
 	// Perform the operations in the background, so we can process other
 	// messages while we download the attachments.
 	go func() {
@@ -299,36 +310,6 @@ func (b *Bdiscord) relayAttachments(m *discordgo.MessageCreate, rmsg config.Mess
 
 		b.Remote <- rmsg
 	}()
-}
-
-// messageUsername returns the name to relay for m: the guild nick when nick
-// mapping is enabled, or the Discord username.
-func (b *Bdiscord) messageUsername(m *discordgo.MessageCreate) string {
-	fromWebhook := m.WebhookID != ""
-	if !fromWebhook && !b.GetBool("UseUserName") {
-		return b.getNick(m.Author, m.GuildID)
-	}
-
-	username := m.Author.Username
-	if !fromWebhook && b.GetBool("UseDiscriminator") {
-		username += "#" + m.Author.Discriminator
-	}
-
-	return username
-}
-
-// embedText returns the text of the embeds of m when they are relayed.
-func (b *Bdiscord) embedText(m *discordgo.Message) string {
-	if !b.GetBool("ShowEmbeds") || m.Embeds == nil {
-		return ""
-	}
-
-	var text strings.Builder
-	for _, embed := range m.Embeds {
-		text.WriteString(b.handleEmbed(embed))
-	}
-
-	return text.String()
 }
 
 func (b *Bdiscord) memberUpdate(s *discordgo.Session, m *discordgo.GuildMemberUpdate) {

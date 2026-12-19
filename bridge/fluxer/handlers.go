@@ -166,6 +166,7 @@ func (b *Bfluxer) messageUpdate(e flo.MessageUpdateEvent) {
 		b.Log.Debugf("Sending edit message")
 		e.Content += b.GetString("EditSuffix")
 
+		rmsg.Event = config.EventMsgEdit
 		rmsg.Text = e.Content
 		b.Remote <- rmsg
 	}

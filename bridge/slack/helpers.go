@@ -68,6 +68,7 @@ func (b *Bslack) populateReceivedMessage(msg *slack.Msg, channel string, edited 
 
 		if !b.GetBool(editDisableConfig) {
 			rmsg.ID = msg.Timestamp
+			rmsg.Event = config.EventMsgEdit
 			if msg.ThreadTimestamp != msg.Timestamp {
 				b.Log.Debugf("edited msg %#v", msg)
 				rmsg.Text = msg.Text + b.GetString(editSuffixConfig)
