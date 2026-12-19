@@ -567,7 +567,11 @@ func (b *Btelegram) handleUploadFile(msg *config.Message, chatid int64, threadid
 
 		// Audio files are captioned with their name, so their comment is sent on its own.
 		separate := equal && isAudio(fi.Name)
-		caption, parseMode := b.mediaCaption(msg, chatid, threadid, parentID, fi.Comment, separate)
+
+		caption, parseMode, err := b.mediaCaption(msg, chatid, threadid, parentID, fi.Comment, separate)
+		if err != nil {
+			return "", err
+		}
 
 		if !equal {
 			dc := tgbotapi.NewInputMediaDocument(file)
@@ -602,25 +606,26 @@ func (b *Btelegram) handleUploadFile(msg *config.Message, chatid int64, threadid
 // mediaCaption returns the caption and parse mode for a file with the given comment.
 // When separate is set, or the caption is too long for Telegram, the comment is sent
 // right away as a message of its own, so it comes before the file, and the file gets
-// no caption.
+// no caption. A failure to send that message is returned, so the file is not sent
+// without its comment.
 func (b *Btelegram) mediaCaption(
 	msg *config.Message, chatid int64, threadid, parentID int, comment string, separate bool,
-) (string, string) {
+) (string, string, error) {
 	if comment == "" {
-		return "", ""
+		return "", "", nil
 	}
 
 	caption, parseMode := TGGetParseMode(b, msg.Username, comment)
 	if !separate && captionFits(caption) {
-		return caption, parseMode
+		return caption, parseMode, nil
 	}
 
 	_, err := b.sendMessage(chatid, threadid, msg.Username, comment, parentID)
 	if err != nil {
-		b.Log.Errorf("sendMessage failed: %s", err)
+		return "", "", fmt.Errorf("sending the comment of a file: %w", err)
 	}
 
-	return "", ""
+	return "", "", nil
 }
 
 // isAudio reports whether Telegram is sent the file as audio.
