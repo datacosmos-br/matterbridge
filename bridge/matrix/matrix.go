@@ -733,7 +733,7 @@ func (b *Bmatrix) handleRedactionEvent(ctx context.Context, ev *event.Event) {
 		return
 	}
 
-	if ev.Type == event.EventRedaction && b.handleReactionRedaction(ev) {
+	if ev.Type == event.EventRedaction && b.handleReactionRedaction(ctx, ev, channel) {
 		return
 	}
 
