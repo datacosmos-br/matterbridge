@@ -50,8 +50,10 @@ bd show matterbridge-d8u.24 matterbridge-d8u.25 matterbridge-d8u.26
 Esperado: credenciais/lane do cluster, instância Dify e aceite humano em
 upstream#270. Nada mais em `bd ready`; trabalho novo entra com `bd create ...`.
 
-Verificado em 19/12/2026 (dc/main `7ab39129`, árvore limpa): os três seguem
-BLOQUEADOS no operador e o próximo comando continua o mesmo.
+Verificado em 19/12/2026 07:33 (dc/main `50a2d7d8`, árvore limpa, `make check`
+exit 0): os três seguem BLOQUEADOS no operador e o próximo comando continua o
+mesmo. Resposta humana ao upstream#270 preparada em `.26`, não postada; nenhuma
+branch publicada ou apagada sem autorização.
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
