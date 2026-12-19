@@ -28,7 +28,7 @@ implemented somewhere in the bridge, not that every path works.
 | mastodon | ✓ | ✓ | ✓ | – | – | – | – |
 | matrix | ✓ | ✓ | ✓ | – | ✓ | – | ✓ |
 | mattermost | ✓ | ✓ | ✓ | ✓ | – | ✓ | – |
-| msteams | ✓ | – | – | ✓ | – | – | – |
+| msteams | ✓ | – | – | ✓ | – | – | ✓ |
 | mumble | – | ✓ | – | – | – | – | – |
 | nctalk | – | ✓ | ✓ | – | – | – | – |
 | rocketchat | – | ✓ | ✓ | – | – | – | – |
