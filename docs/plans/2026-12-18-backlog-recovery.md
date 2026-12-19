@@ -32,8 +32,18 @@ Epic `matterbridge-d8u` (backlog recuperado) com 19 filhos, 19/19 fechados em
 - P4: `.3` saneamento do tracker (fechado nesta fase).
 
 ## Cursor
-Nenhum bead aberto: o epic `matterbridge-d8u` está completo. Próximo trabalho
-entra como bead novo no tracker selecionado.
+Fechamento de 18/12/2026: lane `wip/matterbridge-d8u.17` aposentada (branch
+preservada, já contida em `dc/main`); tracker com dono único efetivo
+`datacosmos-br/matterbridge`; branches históricas declaradas; zero PRs.
+`make check` exit 0 em `49f5db90`.
+
+Próximo comando exato:
+
+```
+bd ready
+```
+
+Esperado: vazio (backlog fechado). Trabalho novo entra com `bd create ...`.
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
@@ -62,3 +72,12 @@ Nenhum bead aberto.
 - `bd config list` mostra `sync.remote = upstream` no config do DB, enquanto o
   `.beads/config.yaml` aponta `git+ssh://git@github.com/datacosmos-br/matterbridge`.
   Nenhum `bd dolt push` foi feito; revisar antes do primeiro push do tracker.
+- Fechamento (18/12/2026): `bd config get sync.remote` e `bd config get
+  routing.mode` provam que o `config.yaml` tem precedência sobre a camada
+  `database`; o remoto Dolt é `origin` para `datacosmos-br/matterbridge`. O
+  resíduo `upstream` na camada database é inerte (o CLI não tem flag para essa
+  camada); limpar quando o `bd` expuser essa seleção.
+- Branches históricas fora da linha ativa: `master` (linha antiga), `upstream/*`
+  (já ancestrais de `dc/main`) e `legacy/datacosmos-2026-11` (linha legada
+  congelada, preservada de propósito). Nenhum PR aberto em
+  `datacosmos-br/matterbridge`.
