@@ -52,7 +52,7 @@ func (b *Bwhatsapp) handleReaction(message *events.Message) {
 // sendReaction shows the reaction the gateway wants most recently on the message, as the
 // bot can only have one there.
 func (b *Bwhatsapp) sendReaction(msg *config.Message, target *Replyable) error {
-	shown, changed := b.botReactions.Update(msg.ID, msg.Text, msg.Event == config.EventReactionAdd)
+	shown, changed, commit := b.botReactions.Plan(msg.ID, msg.Text, msg.Event == config.EventReactionAdd)
 	if !changed {
 		return nil
 	}
@@ -71,6 +71,11 @@ func (b *Bwhatsapp) sendReaction(msg *config.Message, target *Replyable) error {
 	var extra whatsmeow.SendRequestExtra
 
 	_, err = b.wc.SendMessage(context.Background(), chat, reaction, extra)
+	if err != nil {
+		return err
+	}
 
-	return err
+	commit()
+
+	return nil
 }
