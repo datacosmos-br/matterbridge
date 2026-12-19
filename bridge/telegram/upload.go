@@ -164,8 +164,31 @@ func (b *Btelegram) messageFiles(msg *config.Message) []config.FileInfo {
 
 // textInComments reports whether a file comment repeats the text of a message, which
 // bridges set for the bridges that only send the comments of a message with files.
+// A message without text has none to repeat.
 func textInComments(msg *config.Message, files []config.FileInfo) bool {
-	return slices.ContainsFunc(files, func(fi config.FileInfo) bool { return fi.Comment == msg.Text })
+	return msg.Text != "" && slices.ContainsFunc(files, func(fi config.FileInfo) bool { return fi.Comment == msg.Text })
+}
+
+// markReplyNotFound reports whether a file comment carries the text of a message, which
+// then isn't sent on its own. A reply whose parent has no copy here says so instead: the
+// note goes before the text, and before the first comment carrying it, so the reader
+// sees it wherever the text is sent.
+func markReplyNotFound(msg *config.Message, files []config.FileInfo) bool {
+	textInCaption := textInComments(msg, files)
+
+	if !msg.ParentNotFound() {
+		return textInCaption
+	}
+
+	if textInCaption {
+		i := slices.IndexFunc(files, func(fi config.FileInfo) bool { return fi.Comment == msg.Text })
+		files[i].Comment = replyNotFound + files[i].Comment
+	}
+
+	msg.ParentID = ""
+	msg.Text = replyNotFound + msg.Text
+
+	return textInCaption
 }
 
 // sendFiles sends the files of a message, with their comments as captions, in albums of
