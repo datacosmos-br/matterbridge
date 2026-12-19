@@ -76,11 +76,13 @@ func (b *Bxmpp) handleUploadFile(msg *config.Message) {
 
 	for _, file := range msg.Extra["file"] {
 		fileInfo := file.(config.FileInfo) //nolint: forcetypeassert
+
+		comment :=msg.FileComment(&fileInfo)
 		if fileInfo.URL != "" {
 			// The file already has a URL, either because the origin bridge provided it,
 			// or the file was reuploaded to matterbridge's mediaserver (if enabled).
 			// In this case, no need to reupload the file.
-			b.announceUploadedFile(msg.Channel+"@"+b.GetString("Muc"), msg.Username+fileInfo.Comment, fileInfo.Comment, fileInfo.URL)
+			b.announceUploadedFile(msg.Channel+"@"+b.GetString("Muc"), msg.Username+comment, comment, fileInfo.URL)
 		} else {
 			// The file received from other bridges is just a bunch of bytes in fileInfo.Data
 			// We need to upload it to the XMPP server's HTTP upload component.
@@ -94,7 +96,7 @@ func (b *Bxmpp) handleUploadFile(msg *config.Message) {
 			//
 			// Steps 2 and 3 are commented as HTTP_UPLOAD_SLOT
 			fileId := xid.New().String()
-			go b.requestUploadSlot(fileId, &fileInfo, msg.Channel+"@"+b.GetString("Muc"), msg.Username+fileInfo.Comment, fileInfo.Comment)
+			go b.requestUploadSlot(fileId, &fileInfo, msg.Channel+"@"+b.GetString("Muc"), msg.Username+comment, comment)
 		}
 	}
 }

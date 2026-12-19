@@ -288,6 +288,11 @@ SkipTLSVerify=true
 #OPTIONAL (default false)
 NoTLS=true
 
+#Drop end-to-end encrypted messages (OMEMO, OTR, OpenPGP) instead of relaying
+#their unusable plaintext fallback to other bridges.
+#OPTIONAL (default false)
+SkipEncrypted=false
+
 ## RELOADABLE SETTINGS
 ## Settings below can be reloaded by editing the file
 
@@ -441,6 +446,11 @@ NicksPerRow=4
 #reverse proxy that suppresses "non-standard" response headers in flight.
 #OPTIONAL (default false)
 SkipVersionCheck=false
+
+#Bridge emoji reactions to and from other bridges that have this enabled.
+#Only standard emoji; custom emoji are dropped. Not available with webhooks only.
+#OPTIONAL (default false)
+Reactions=false
 
 #Whether to prefix messages from other bridges to mattermost with the sender's nick.
 #Useful if username overrides for incoming webhooks isn't enabled on the
@@ -823,6 +833,13 @@ PreserveThreading=false
 #OPTIONAL (default false)
 ShowUserTyping=false
 
+#Bridge emoji reactions to and from other bridges that have this enabled.
+#Only standard emoji; custom emoji are dropped. Needs the reactions:read and
+#reactions:write scopes, and the reaction_added and reaction_removed bot events.
+#Not available with webhooks only.
+#OPTIONAL (default false)
+Reactions=false
+
 #Message to show when a message is too big
 #Default "<clipped message>"
 MessageClipped="<clipped message>"
@@ -895,6 +912,12 @@ EditDisable=false
 # EditSuffix specifies the message to be appended to every edited message
 # Example: " (edited)"
 EditSuffix=""
+
+# Reactions bridges emoji reactions to and from other bridges that have this enabled.
+# Only standard emoji; custom emoji are dropped. Needs the "Add Reactions" and
+# "Read Message History" permissions. Also works with webhooks.
+# OPTIONAL (default false)
+Reactions=false
 
 # Edits of messages older than this number of days are ignored.
 # OPTIONAL (default 0 - disabled)
@@ -1399,6 +1422,11 @@ SpoofUsername=false
 #OPTIONAL (default false)
 UseMSC4144=false
 
+#Bridge emoji reactions to and from other bridges that have this enabled.
+#Only standard emoji; custom emoji are dropped.
+#OPTIONAL (default false)
+Reactions=false
+
 #StripNick only allows alphanumerical nicks. See https://github.com/42wim/matterbridge/issues/285
 #It will strip other characters from the nick
 #OPTIONAL (default false)
@@ -1472,7 +1500,7 @@ TLSClientKey="mumble.key"
 
 # TLS CA certificate used to validate the Mumble server.
 # OPTIONAL (defaults to Go system CA)
-TLSCACertificate=mumble-ca.crt
+TLSCACertificate="mumble-ca.crt"
 
 # Enable to not verify the certificate on your Mumble server.
 # e.g. when using selfsigned certificates
@@ -1525,6 +1553,11 @@ RemoteNickFormat="@{NICK}: "
 # extra label that can be used in the RemoteNickFormat
 # optional (default empty)
 Label="Organization"
+
+# Bridge emoji reactions to and from other bridges that have this enabled.
+# The bot can only show one reaction per message: the newest one wins.
+# optional (default false)
+Reactions=false
 
 
 
@@ -1650,6 +1683,23 @@ Label=""
 #See [general] config section for default options
 RemoteNickFormat="{NICK}"
 
+###################################################################
+#Webhook (outbound only), see docs/protocols/webhook
+###################################################################
+#[webhook.hub]
+#Endpoint receiving every message of the gateways this account is in.
+#REQUIRED
+#URL="https://hooks.example.com/matterbridge"
+
+#Standard Webhooks signing secret (whsec_<base64>); prefer the environment
+#variable MATTERBRIDGE_WEBHOOK_HUB_SECRET.
+#OPTIONAL (default empty: unsigned deliveries)
+#Secret=""
+
+#Seconds before one delivery is abandoned.
+#OPTIONAL (default 10)
+#Timeout=10
+
 
 
 ###################################################################
@@ -1751,23 +1801,6 @@ LogFile="/var/log/matterbridge.log"
 #Matterbridge refuses to start if the database cannot be opened.
 #OPTIONAL (default empty: no command is intercepted)
 #UserStorePath="/var/lib/matterbridge/users.sqlite"
-
-#DifyURL enables group summaries through a Dify workflow (see docs/dify.md).
-#A linked user sending DifySummaryCommand in a bridged channel gets a summary
-#of the last DifySummaryMessages messages of the gateway.
-#DifyAPIKey and IdentityStorePath are required when DifyURL is set;
-#matterbridge refuses to start otherwise.
-#Link users with: matterbridge -identity-link 'account:user_id=corp_user'
-#OPTIONAL (default empty: summaries are disabled)
-#DifyURL="https://dify.example.com"
-#DifyAPIKey="app-xxxxxxxx"
-#IdentityStorePath="/var/lib/matterbridge/identities.sqlite"
-#OPTIONAL (default 30 seconds)
-#DifyWorkflowTimeout=30
-#OPTIONAL (default "!summary")
-#DifySummaryCommand="!summary"
-#OPTIONAL (default 50)
-#DifySummaryMessages=50
 
 ###################################################################
 #Tengo configuration

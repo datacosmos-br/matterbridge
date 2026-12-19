@@ -32,6 +32,8 @@ const (
 	EventUserTyping        = "user_typing"
 	EventGetChannelMembers = "get_channel_members"
 	EventNoticeIRC         = "notice_irc"
+	EventReactionAdd       = "reaction_add"
+	EventReactionRemove    = "reaction_remove"
 )
 
 const ParentIDNotFound = "msg-parent-not-found"
@@ -60,6 +62,11 @@ func (m Message) ParentValid() bool {
 	return m.ParentID != "" && !m.ParentNotFound()
 }
 
+// IsReaction reports whether the message is a reaction being added or removed.
+func (m Message) IsReaction() bool {
+	return m.Event == EventReactionAdd || m.Event == EventReactionRemove
+}
+
 // GetFileInfos extracts typed FileInfo list from the message.
 //
 // This method is guaranteed not to fail. The inner type casting should never
@@ -81,6 +88,17 @@ func (m Message) GetFileInfos(log *logrus.Entry) *[]*FileInfo {
 	}
 
 	return &fileInfos
+}
+
+// FileComment returns the comment of a file attached to this message, or an
+// empty string when it only repeats the message text. Bridges that send the
+// message text separately from its files use it to avoid posting the text twice.
+func (m Message) FileComment(fi *FileInfo) string {
+	if fi.Comment == m.Text {
+		return ""
+	}
+
+	return fi.Comment
 }
 
 // FileInfo is an attachment contained in a message.
@@ -186,6 +204,7 @@ type Protocol struct {
 	PrefixMessagesWithNick bool       // mattemost, slack
 	PreserveThreading      bool       // slack
 	Protocol               string     // all protocols
+	Reactions              bool       // bridges that support reactions
 	QuoteDisable           bool       // telegram,discord
 	QuoteFormat            string     // telegram,discord
 	QuoteLengthLimit       int        // telegram,discord
@@ -204,6 +223,7 @@ type Protocol struct {
 	ShowTopicChange        bool       // slack
 	ShowUserTyping         bool       // slack
 	ShowEmbeds             bool       // discord
+	SkipEncrypted          bool       // xmpp
 	SkipTLSVerify          bool       // IRC, mattermost
 	SkipVersionCheck       bool       // mattermost
 	StripNick              bool       // all protocols
@@ -213,7 +233,7 @@ type Protocol struct {
 	Team                   string     // mattermost
 	TeamID                 string     // msteams
 	TenantID               string     // msteams
-	Token                  string     // slack, discord, api, matrix, stoat
+	Token                  string     // slack, discord, api, matrix
 	Topic                  string     // zulip
 	URL                    string     // mattermost, slack // DEPRECATED
 	UseAPI                 bool       // mattermost, slack
@@ -240,13 +260,6 @@ type Protocol struct {
 	// Seconds during which a delete event echoing a delete sent by the
 	// gateway is dropped (general), see docs/settings.md.
 	DeleteEchoWindow int // general
-	// On-demand group summaries through Dify (general), see docs/dify.md.
-	DifyURL             string // general
-	DifyAPIKey          string // general
-	DifyWorkflowTimeout int    // general, seconds
-	DifySummaryCommand  string // general
-	DifySummaryMessages int    // general
-	IdentityStorePath   string // general
 }
 
 type ChannelOptions struct {

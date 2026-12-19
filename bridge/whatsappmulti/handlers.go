@@ -9,7 +9,6 @@ import (
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/matterbridge-org/matterbridge/bridge/helper"
 
-	"go.mau.fi/whatsmeow/binary/proto"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -42,7 +41,7 @@ func (b *Bwhatsapp) handleUserJoin(event *events.GroupInfo) {
 	for _, joinedJid := range event.Join {
 		senderName := b.getSenderNameFromJID(joinedJid)
 
-		rmsg := config.Message{ //nolint:exhaustruct_v5
+		rmsg := config.Message{
 			UserID:   joinedJid.String(),
 			Username: senderName,
 			Channel:  event.JID.String(),
@@ -60,7 +59,7 @@ func (b *Bwhatsapp) handleUserLeave(event *events.GroupInfo) {
 	for _, leftJid := range event.Leave {
 		senderName := b.getSenderNameFromJID(leftJid)
 
-		rmsg := config.Message{ //nolint:exhaustruct_v5
+		rmsg := config.Message{
 			UserID:   leftJid.String(),
 			Username: senderName,
 			Channel:  event.JID.String(),
@@ -84,7 +83,7 @@ func (b *Bwhatsapp) handleTopicChange(event *events.GroupInfo) {
 		text = "removed topic"
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		UserID:   senderJid.String(),
 		Username: senderName,
 		Channel:  event.JID.String(),
@@ -120,51 +119,14 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 	case msg.GetStickerMessage() != nil:
 		b.handleStickerMessage(message)
 	case msg.GetReactionMessage() != nil:
-		b.handleReactionMessage(message)
+		b.handleReaction(message)
 	case msg.GetProtocolMessage().Type != nil && msg.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_REVOKE:
 		b.handleDelete(message)
 	}
 }
 
-// handleReactionMessage relays a WhatsApp reaction as a reply to the reacted message.
-func (b *Bwhatsapp) handleReactionMessage(msg *events.Message) {
-	reaction := msg.Message.GetReactionMessage()
-	if reaction.GetText() == "" {
-		// an empty reaction removes a previous one; there is nothing to relay
-		return
-	}
-
-	parentID, err := getReactionParentID(reaction.GetKey(), msg.Info, *b.wc.Store.ID)
-	if err != nil {
-		// without the reacted message the reaction has no meaning on the other side
-		b.Log.Debugf("Ignoring reaction %s from %s in %s: %v", msg.Info.ID, msg.Info.Sender, msg.Info.Chat, err)
-		return
-	}
-
-	senderJID := msg.Info.Sender
-
-	rmsg := config.Message{ //nolint:exhaustruct_v5
-		UserID:    senderJID.String(),
-		Username:  b.getSenderName(msg.Info),
-		Avatar:    b.userAvatars[senderJID.String()],
-		Text:      "reacted with " + reaction.GetText(),
-		Channel:   msg.Info.Chat.String(),
-		Account:   b.Account,
-		Protocol:  b.Protocol,
-		Timestamp: msg.Info.Timestamp,
-		ID:        getMessageIdFormat(senderJID, msg.Info.ID),
-		ParentID:  parentID,
-		Extra:     make(map[string][]any),
-	}
-
-	b.Log.Debugf("<= Sending message from %s on %s to gateway", senderJID, b.Account)
-	b.Log.Debugf("<= Message is %#v", rmsg)
-
-	b.Remote <- rmsg
-}
-
 // nolint:funlen
-func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *proto.Message) {
+func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *waE2E.Message) {
 	senderJID := messageInfo.Sender
 	channel := messageInfo.Chat
 
@@ -212,7 +174,7 @@ func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *proto.
 		parentID = getParentIdFromCtx(ci)
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		UserID:   senderJID.String(),
 		Username: senderName,
 		Text:     text,
@@ -246,7 +208,7 @@ func (b *Bwhatsapp) handleImageMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		UserID:   senderJID.String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
@@ -306,11 +268,11 @@ func (b *Bwhatsapp) handleStickerMessage(msg *events.Message) {
 	senderName := b.getSenderName(msg.Info)
 	ci := smsg.GetContextInfo()
 
-	if senderJID == (types.JID{}) && ci.GetParticipant() != "" { //nolint:exhaustruct_v5
+	if senderJID == (types.JID{}) && ci.GetParticipant() != "" {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		UserID:   senderJID.String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
@@ -358,7 +320,7 @@ func (b *Bwhatsapp) handleVideoMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		UserID:   senderJID.String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
@@ -425,7 +387,7 @@ func (b *Bwhatsapp) handleAudioMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		UserID:   senderJID.String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
@@ -483,7 +445,7 @@ func (b *Bwhatsapp) handleDocumentMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		UserID:   senderJID.String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
@@ -533,7 +495,7 @@ func (b *Bwhatsapp) handleDelete(message *events.Message) {
 		return
 	}
 
-	rmsg := config.Message{ //nolint:exhaustruct_v5
+	rmsg := config.Message{
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		ID:       id,

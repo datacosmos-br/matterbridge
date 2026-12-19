@@ -114,7 +114,27 @@ $ curl http://localhost:4242/api/stream
 {"text":"test","channel":"general","username":"wim","userid":"227183123686215680","avatar":"https://cdn.discordapp.com/avatars/227183947686215680/bd0e6c7fe63274597a4684884891b79d.jpg","account":"discord.mydiscord","event":"","protocol":"","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:48:42.506629373+01:00","id":"","Extra":null}
 ```
 
-At connect you first get a `api_connected` event, then you'll get a http stream of json messages
+At connect you first get a `api_connected` event, then you'll get a http stream of json messages,
+one per line. Every connected client receives every message sent after it connected; a stream
+does not consume the buffer returned by `/api/messages`. Each client has a queue of 100
+messages: when a client falls 100 messages behind, the oldest queued message is dropped for each
+new one, so it keeps the newest 100 (each drop is logged as a warning). `msg_delete` events are not sent to
+API consumers.
+
+### List gateways (GET /api/gateways)
+
+Returns the enabled gateways this API account belongs to, so a client can find the
+`gateway` (and `channel`) values to post to. Only identifiers are returned: gateway
+names, member accounts, channel names and their direction (`in`, `out` or `inout`).
+Channel options, webhook URLs and tokens are never included.
+
+```bash
+$ curl http://localhost:4242/api/gateways
+```
+
+```json
+[{"name":"gateway1","channels":[{"account":"api.myapi","channel":"api","direction":"inout"},{"account":"discord.mydiscord","channel":"general","direction":"inout"}]}]
+```
 
 ### Send message (POST /api/message)
 
@@ -127,7 +147,7 @@ curl -XPOST -H 'Content-Type: application/json'  -d '{"text":"test","username":"
 ```
 
 ```json
-{"text":"test","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"","Extra":null}
+{"text":"test","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"8f91d101e8bbd65be3f3a8da57b19a5f","Extra":null}
 ```
 
 ## Send messages on another channel
@@ -139,7 +159,7 @@ curl -XPOST -H 'Content-Type: application/json'  -d '{"text":"test","channel":"g
 ```
 
 ```json
-{"text":"test","channel":"general","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"","Extra":null}
+{"text":"test","channel":"general","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"8f91d101e8bbd65be3f3a8da57b19a5f","Extra":null}
 ```
 
 > [!NOTE]
@@ -166,3 +186,16 @@ curl -H "Authorization: Bearer verys3cret" http://localhost:4242/api/stream
 * [MatterLink](https://github.com/elytra/MatterLink) (Matterbridge link for Minecraft Server chat)
 * [pyCord](https://github.com/NikkyAI/pyCord) (crossplatform chatbot)
 * [Mattereddit](https://github.com/bonehurtingjuice/mattereddit) (Reddit chat support)
+
+#### Edit and delete a posted message
+
+Every message posted to `/api/message` (or the websocket) gets an `id`, returned in the
+response. To edit it, post again with the same `id` and the new `text`; to delete it, post
+the `id` with `"event":"msg_delete"`. The gateway applies the edit or delete to every copy
+it relayed. A `msg_delete` without an `id` is rejected with HTTP 400.
+
+```bash
+curl -XPOST -H 'Content-Type: application/json' -d '{"id":"<id>","text":"fixed typo","username":"randomuser","gateway":"gateway1"}' http://localhost:4242/api/message
+curl -XPOST -H 'Content-Type: application/json' -d '{"id":"<id>","event":"msg_delete","username":"randomuser","gateway":"gateway1"}' http://localhost:4242/api/message
+```
+

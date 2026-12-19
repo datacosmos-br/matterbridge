@@ -4,7 +4,6 @@ import (
 	"crypto/sha1" //nolint:gosec
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -12,6 +11,8 @@ import (
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/matterbridge-org/matterbridge/gateway/bridgemap"
 )
+
+var REGEX_EXCLUDE_FILENAME_CHARS = regexp.MustCompile("[^a-zA-Z0-9\\.]+")
 
 // handleEventFailure handles failures and reconnects bridges.
 func (r *Router) handleEventFailure(msg *config.Message) {
@@ -65,8 +66,6 @@ func (r *Router) handleEventRejoinChannels(msg *config.Message) {
 // handleFiles uploads or places all files on the given msg to the MediaServer and
 // adds the new URL of the file on the MediaServer onto the given msg.
 func (gw *Gateway) handleFiles(msg *config.Message) {
-	reg := regexp.MustCompile("[^a-zA-Z0-9]+")
-
 	// If we don't have a attachfield or we don't have a mediaserver configured return
 	if msg.Extra == nil || gw.BridgeValues().General.MediaDownloadPath == "" {
 		return
@@ -77,13 +76,66 @@ func (gw *Gateway) handleFiles(msg *config.Message) {
 		return
 	}
 
+	// Here we will store the information about attachments that
+	// we want to keep after sanitation.
+	sanitizedFiles := []interface{}{}
+
+	for _, f := range msg.Extra["file"] {
+		fi := f.(config.FileInfo)
+
+		// Sanitation: every sequence of non-alphanumreic chars is replaced by a single `_`
+		// in the filename, including the extension. We allow `.` to keep the extension.
+		fi.Name = REGEX_EXCLUDE_FILENAME_CHARS.ReplaceAllString(fi.Name, "_")
+
+		// Sanitation: limit filename to 50 characters. It looks like 255 bytes is a common
+		// accepted value: https://en.wikipedia.org/wiki/Comparison_of_file_systems#Limits
+		// However, we do not wish to produce too long filenames which will be badly displayed
+		// in remote clients.
+		charLimit := 50
+
+		// First, filter out any path that's longer than 254 bytes and consider it malicious.
+		if len(fi.Name) > 254 {
+			gw.logger.Infof("Filename >=255B received from %s on channel %s (%s), dropping the attachment %s...", msg.Username, msg.Channel, msg.Gateway, fi.Name[0:49])
+			continue
+		}
+
+		if len(fi.Name) > charLimit {
+			gw.logger.Warn("filename too long")
+			// We want to limit the size of the first part (before the extension), not of
+			// the extension. Also, we want to make sure we don't end up removing a part
+			// of the extension, so we don't use `filepath.Ext` which could incite us
+			// to sanitize `TOOLONG.tar.xz` into `OK.xz`, omitting crucial information.
+			removeN := len(fi.Name) - charLimit
+			parts := strings.Split(fi.Name, ".")
+			if len(parts[0]) > removeN {
+				// We can successfully remove N characters from the first part of the path
+				parts[0] = parts[0][0 : len(parts[0])-removeN]
+				fi.Name = strings.Join(parts, ".")
+			} else {
+				// Maybe the filename is malicious, maybe it is not.
+				// If the part after the last dot (extension) is itself too long,
+				// we just give up. We check for 48 chars because we want one char
+				// before the extension.
+				if len(parts[len(parts)-1]) > (charLimit - 2) {
+					gw.logger.Infof("Too long filename received from %s on channel %s (%s), dropping the attachment %s...", msg.Username, msg.Channel, msg.Gateway, fi.Name[0:charLimit])
+					continue
+				} else {
+					// We still have a chance. Remove chars from the start of path until
+					// it's short enough.
+					fi.Name = strings.Join(parts, ".")
+					fi.Name = fi.Name[:charLimit]
+				}
+			}
+
+			gw.logger.Debugf("Sanitized too long filename to %s", fi.Name)
+		}
+
+		sanitizedFiles = append(sanitizedFiles, fi)
+	}
+
+	msg.Extra["file"] = sanitizedFiles
 	for i, f := range msg.Extra["file"] {
 		fi := f.(config.FileInfo)
-		ext := filepath.Ext(fi.Name)
-		fi.Name = fi.Name[0 : len(fi.Name)-len(ext)]
-		fi.Name = reg.ReplaceAllString(fi.Name, "_")
-		fi.Name += ext
-
 		sha1sum := fmt.Sprintf("%x", sha1.Sum(*fi.Data))[:8] //nolint:gosec
 
 		// Use MediaServerPath. Place the file on the current filesystem.
@@ -99,11 +151,33 @@ func (gw *Gateway) handleFiles(msg *config.Message) {
 		gw.logger.Debugf("mediaserver download URL = %s", durl)
 
 		// We uploaded/placed the file successfully. Add the SHA and URL.
-		extra := msg.Extra["file"][i].(config.FileInfo)
-		extra.URL = durl
-		extra.SHA = sha1sum
-		msg.Extra["file"][i] = extra
+		fi.URL = durl
+		fi.SHA = sha1sum
+		msg.Extra["file"][i] = fi
 	}
+}
+
+// handleFilesComment copies the message text into the comment of the first file
+// when no file has a comment. Many bridges only send the file comments when a
+// message has files, so without this the text would be lost on those bridges.
+func handleFilesComment(msg *config.Message) {
+	if msg.Text == "" || msg.Extra == nil || len(msg.Extra["file"]) == 0 {
+		return
+	}
+
+	for _, f := range msg.Extra["file"] {
+		if fi, ok := f.(config.FileInfo); ok && fi.Comment != "" {
+			return
+		}
+	}
+
+	fi, ok := msg.Extra["file"][0].(config.FileInfo)
+	if !ok {
+		return
+	}
+
+	fi.Comment = msg.Text
+	msg.Extra["file"][0] = fi
 }
 
 // handleFilesLocal use MediaServerPath configuration, places the file on the current filesystem.
@@ -144,6 +218,10 @@ func (gw *Gateway) ignoreEvent(event string, dest *bridge.Bridge) bool {
 		if !dest.GetBool("ShowTopicChange") && !dest.GetBool("SyncTopic") {
 			return true
 		}
+	case config.EventReactionAdd, config.EventReactionRemove:
+		if !reactionsEnabled(dest) {
+			return true
+		}
 	}
 	return false
 }
@@ -164,6 +242,11 @@ func (gw *Gateway) skipDest(rmsg *config.Message, dest *bridge.Bridge) bool {
 	}
 
 	if gw.ignoreEvent(rmsg.Event, dest) {
+		return true
+	}
+
+	// A reaction with a custom emoji, emptied by modifyMessage.
+	if rmsg.IsReaction() && rmsg.Text == "" {
 		return true
 	}
 
