@@ -1,5 +1,7 @@
 # ADR-0001: Linha de base, tracker e harness
 
+- Código: A-MB-0001 (índice local em `docs/codes-index.md`; o índice global do
+  operador é o SSOT dos artefatos de governança do ai-hub)
 - Status: aceito
 - Data: 2026-12-19 (decisões de 18/12 consolidadas)
 - Projeto: matterbridge (fork datacosmos-br)

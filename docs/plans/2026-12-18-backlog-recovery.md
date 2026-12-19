@@ -77,6 +77,10 @@ captions/threads na matriz (`f0ae4db1`). Gates verdes em cada fatia. Abertos e
 bloqueados: `.24`, `.25`, `.26`.
 
 ## Notas
+- Operação (19/12/2026, OP16): Gas City suspenso até segunda ordem - só
+  beads/Dolt e `gc mail` para comunicação entre atores, sem agentes ou
+  orquestração. O padrão de comunicação é `gc mail`; o padrão `ccd` vale apenas
+  no Claude Code (`R-BEADS`, `R-MAIL`).
 - Sync de lanes (18/12/2026): `wip/matterbridge-d8u.17` e `dc/main` sincronizadas
   nos dois sentidos com `merge --no-ff` (`57512b8f`, `25a36f36`, `7eb68d43`); as
   correções da lane foram portadas em `d4be173b` e não há delta pendente. Linha
