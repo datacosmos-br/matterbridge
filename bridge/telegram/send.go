@@ -73,14 +73,7 @@ func (b *Btelegram) Send(msg config.Message) (string, error) {
 
 // sendMessage sends a new message with its files, or the edit of one.
 func (b *Btelegram) sendMessage(ctx context.Context, msg config.Message, files []config.FileInfo) (string, error) {
-	// Checked before the prefix below changes the text.
-	textInCaption := textInComments(&msg, files)
-
-	// A reply whose parent has no copy here says so instead.
-	if msg.ParentNotFound() {
-		msg.ParentID = ""
-		msg.Text = replyNotFound + msg.Text
-	}
+	textInCaption := markReplyNotFound(&msg, files)
 
 	// The gateway gives an edit the ID of the message this bridge sent. For files that's
 	// the first file's message, so an edit changes its caption; the files aren't sent again.

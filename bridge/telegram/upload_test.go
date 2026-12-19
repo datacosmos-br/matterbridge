@@ -143,3 +143,26 @@ func TestFirstMessageID(t *testing.T) {
 		assert.Equal(t, "42", id, "without the random ID, the first new message")
 	}
 }
+
+func TestTextInCommentsWithoutText(t *testing.T) {
+	files := []config.FileInfo{{Name: testPhoto, Comment: ""}}
+
+	assert.False(t, textInComments(&config.Message{Text: ""}, files), "a message without text has none in a comment")
+	assert.True(t, textInComments(&config.Message{Text: "hi"}, []config.FileInfo{{Name: testPhoto, Comment: "hi"}}))
+}
+
+func TestMarkReplyNotFound(t *testing.T) {
+	msg := config.Message{Text: "", ParentID: config.ParentIDNotFound}
+	files := []config.FileInfo{{Name: testPhoto, Comment: ""}}
+
+	assert.False(t, markReplyNotFound(&msg, files), "a reply with only files sends its note on its own")
+	assert.Equal(t, replyNotFound, msg.Text)
+	assert.Empty(t, msg.ParentID)
+
+	msg = config.Message{Text: "hi", ParentID: config.ParentIDNotFound}
+	files = []config.FileInfo{{Name: testPhoto, Comment: "hi"}, {Name: "b.jpg", Comment: "hi"}}
+
+	assert.True(t, markReplyNotFound(&msg, files), "the caption carries the text")
+	assert.Equal(t, replyNotFound+"hi", files[0].Comment, "the caption carrying the text has the note")
+	assert.Equal(t, "hi", files[1].Comment, "only the first caption has it")
+}
