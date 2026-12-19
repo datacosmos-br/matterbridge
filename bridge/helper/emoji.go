@@ -86,18 +86,69 @@ func moreQualified(a, b string) bool {
 }
 
 // QualifyEmoji adds the variation selectors NormalizeEmoji removed, for platforms that only
-// accept an emoji in its fully qualified form. Emoji with a skin tone are returned as they
-// are, because the skin tone takes the selector's place.
+// accept an emoji in its fully qualified form. Skin tones are set aside while qualifying and
+// put back right after their base character, where they take the place of its selector.
 func QualifyEmoji(s string) string {
-	if hasSkinTone(s) {
-		return s
+	if !hasSkinTone(s) {
+		return qualifyPlain(s)
 	}
 
+	// tones[i] holds the skin tone that follows the i-th base character, if any.
+	tones := make(map[int]rune)
+	count := 0
+
+	for _, r := range s {
+		switch {
+		case isSkinToneRune(r):
+			tones[count-1] = r
+		case string(r) != variationSelector:
+			count++
+		}
+	}
+
+	var out strings.Builder
+
+	index, dropSelector := 0, false
+
+	for _, r := range qualifyPlain(emojiTonesRemoved(s)) {
+		if string(r) == variationSelector {
+			if !dropSelector {
+				out.WriteRune(r)
+			}
+
+			continue
+		}
+
+		out.WriteRune(r)
+
+		tone, ok := tones[index]
+		if ok {
+			out.WriteRune(tone)
+		}
+
+		dropSelector = ok
+		index++
+	}
+
+	return out.String()
+}
+
+func qualifyPlain(s string) string {
 	if qualified, ok := knownEmoji()[emojiBase(s)]; ok {
 		return qualified
 	}
 
 	return s
+}
+
+func emojiTonesRemoved(s string) string {
+	return strings.Map(func(r rune) rune {
+		if isSkinToneRune(r) {
+			return -1
+		}
+
+		return r
+	}, s)
 }
 
 // NormalizeEmoji returns the Unicode form of a reaction emoji, without variation selectors.
