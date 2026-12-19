@@ -159,6 +159,9 @@ type Protocol struct {
 	MediaDownloadBlackList []string
 	MediaDownloadPath      string // Write upload to a file on the same server.
 	MediaDownloadSize      int    // all protocols
+
+	PersistentMessageStorePath string // general, see docs/settings.md
+	PersistentMessageStoreSize int    // general, default 5000
 	MediaServerDownload    string
 	MediaConvertTgs        string     // telegram
 	MediaConvertWebPToPNG  bool       // telegram

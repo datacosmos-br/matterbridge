@@ -1691,6 +1691,19 @@ MediaDownloadPath="/srv/http/yourserver.com/public/download"
 #OPTIONAL (default empty)
 MediaServerDownload="https://youserver.com/download"
 
+#PersistentMessageStorePath is a directory where each gateway keeps its
+#message map in a sqlite database (<gateway name>.sqlite), so edits,
+#deletes and replies keep working across restarts.
+#Matterbridge refuses to start if a database cannot be opened.
+#OPTIONAL (default empty: the message map is only kept in memory)
+#PersistentMessageStorePath="/var/lib/matterbridge/messages"
+
+#PersistentMessageStoreSize is the maximum number of source messages each
+#gateway keeps in its PersistentMessageStorePath database; the messages stored
+#longest ago are deleted beyond it. Must be positive.
+#OPTIONAL (default 5000)
+#PersistentMessageStoreSize=5000
+
 #MediaDownloadSize is the maximum size of attachments, videos, images
 #matterbridge will download and upload this file to bridges that also support uploading files.
 #eg downloading from slack to upload it to mattermost

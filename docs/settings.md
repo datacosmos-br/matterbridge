@@ -250,3 +250,33 @@ Format: string \
 Example: 
 
 `MediaServerDownload="https://youserver.com/download"`
+
+## PersistentMessageStorePath
+Directory where each gateway keeps its message map (which relayed message on
+each destination belongs to which source message) in a sqlite database named
+`<gateway name>.sqlite`. With it, edits, deletes and replies keep working for
+messages relayed before a restart. The directory is created if needed;
+matterbridge refuses to start if a database cannot be opened.
+When unset, the message map only lives in memory (last 5000 messages).
+
+Setting: OPTIONAL, GENERAL \
+Format: string \
+Example:
+
+`PersistentMessageStorePath="/var/lib/matterbridge/messages"`
+
+## PersistentMessageStoreSize
+Maximum number of source messages each gateway keeps in its
+`PersistentMessageStorePath` database. When a message is stored beyond the
+limit, the messages stored longest ago are deleted together with their relayed
+message IDs (edits, deletes and replies to them are then no longer relayed).
+Must be positive; matterbridge refuses to start otherwise.
+Only used with `PersistentMessageStorePath`.
+
+Setting: OPTIONAL, GENERAL \
+Format: integer \
+Default: 5000
+
+Example:
+
+`PersistentMessageStoreSize=20000`
