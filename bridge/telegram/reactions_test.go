@@ -114,6 +114,25 @@ func TestSendReactionSkipsOtherEmoji(t *testing.T) {
 
 	msg.Text = heart
 	shown, changed := b.reactions.Update(msg.Channel+" "+msg.ID, msg.Text, true)
-	assert.Equal(t, heart, shown, "the skipped emoji wasn't recorded as shown")
+	assert.Equal(t, heart, shown)
 	assert.True(t, changed)
+
+	shown, changed = b.reactions.Update(msg.Channel+" "+msg.ID, msg.Text, false)
+	assert.Empty(t, shown, "removing the heart brings back no earlier emoji: the skipped one wasn't recorded")
+	assert.True(t, changed)
+}
+
+func TestSendReactionFailureIsRetried(t *testing.T) {
+	b := newTestBridge("")
+
+	var msg config.Message
+
+	msg.Channel, msg.ID, msg.Event, msg.Text = "-1005643173600/2", "not-a-number", config.EventReactionAdd, heart
+
+	err := b.sendReaction(t.Context(), msg)
+	assert.Error(t, err)
+
+	shown, changed := b.reactions.Update(msg.Channel+" "+msg.ID, msg.Text, true)
+	assert.Equal(t, heart, shown)
+	assert.True(t, changed, "the failed reaction wasn't recorded as shown, so the same event sends it again")
 }
