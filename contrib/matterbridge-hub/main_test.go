@@ -3,10 +3,18 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/inbox"
+	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mbapi"
+	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mcpserver"
 )
 
 // runHubEnv makes the test binary run main instead of the tests, so the
@@ -69,5 +77,39 @@ func TestStartupFailsWithNonHTTPAPIURL(t *testing.T) {
 
 	if code == 0 || !strings.Contains(stderr, "must be an absolute http(s) URL") {
 		t.Fatalf("exit %d, stderr %q; want failure for a non-http API URL", code, stderr)
+	}
+}
+
+func TestStartupFailsWithAdminTokenAndBadConfigPath(t *testing.T) {
+	for _, path := range []string{"", "relative.toml", "/nonexistent/matterbridge.toml"} {
+		code, stderr := runHub(t, "MATTERBRIDGE_API_URL=http://127.0.0.1:1",
+			"MATTERBRIDGE_HUB_ADMIN_TOKEN=t", "MATTERBRIDGE_HUB_CONFIG="+path)
+		if code == 0 || !strings.Contains(stderr, "MATTERBRIDGE_HUB_CONFIG") {
+			t.Errorf("config %q: exit %d, stderr %q", path, code, stderr)
+		}
+	}
+}
+
+func TestAdminRoutesAbsentWithoutAdminToken(t *testing.T) {
+	client, err := mbapi.New("http://127.0.0.1:1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	box := inbox.New(1)
+	srv := httptest.NewServer(newMux("", nil, log.New(io.Discard, "", 0), mcpserver.New(client, box), client, box))
+	defer srv.Close()
+
+	for _, path := range []string{"/", "/config", "/dash/health"} {
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_ = resp.Body.Close()
+
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s: status %d, want 404", path, resp.StatusCode)
+		}
 	}
 }

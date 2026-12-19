@@ -20,6 +20,13 @@ Read once at startup. A missing or invalid value stops the hub with an error.
 | `MATTERBRIDGE_API_URL`    | yes      | API bridge base URL, e.g. `http://127.0.0.1:4242`    |
 | `MATTERBRIDGE_API_TOKEN`  | no       | Token of the API account, sent as `Bearer`           |
 | `MATTERBRIDGE_HUB_BUFFER` | no       | Messages kept for `read_messages`, positive, default 1000 |
+| `MATTERBRIDGE_HUB_ADMIN_TOKEN` | no  | Enables the config API and dashboard; admin `Bearer` token, separate from the API account `Token` |
+| `MATTERBRIDGE_HUB_CONFIG` | with admin token | Absolute path of matterbridge's TOML file |
+
+Without `MATTERBRIDGE_HUB_ADMIN_TOKEN` the admin routes are not registered
+(404) and the hub logs that they are disabled. With it, a missing, relative,
+unreadable or unparsable `MATTERBRIDGE_HUB_CONFIG` stops startup with a
+non-zero exit.
 
 ## Run
 
@@ -64,3 +71,51 @@ an edit resends the id with new text, a delete resends it with event
 ```
 
 For the HTTP transport, point the client at `http://127.0.0.1:8090/mcp`.
+
+## Admin API and dashboard (`-http` only)
+
+Every route below requires `Authorization: Bearer <MATTERBRIDGE_HUB_ADMIN_TOKEN>`
+(compared in constant time) and answers 401 otherwise.
+
+| Route | Purpose |
+| ----- | ------- |
+| `GET /` | Dashboard: gateways, API health, recent messages, config editor |
+| `GET /config` | `{"toml": "...", "restart_required": false}` with secrets masked |
+| `PUT /config` | Replace the file with the TOML body; answers `{"restart_required": bool}` |
+| `GET /dash/gateways` | Gateways from matterbridge `GET /api/gateways` |
+| `GET /dash/health` | `{"status": ...}` from matterbridge `GET /api/health` |
+| `GET /dash/messages?limit=N` | Newest N (default 50) messages of the hub's inbox buffer |
+
+The dashboard is one embedded static page with no external resources. A
+browser cannot send a bearer token on navigation, so an unauthenticated
+`GET /` returns the same static page with status 401; the page asks for the
+token once, keeps it in `sessionStorage` and sends it on every data request.
+Message text from chat users is rendered with `textContent` only.
+
+### Secrets
+
+`GET /config` replaces the value of every key whose name ends, case-insensitively,
+with `token`, `password`, `secret`, `apikey`, `key`, `webhookurl` or
+`credentials` by `"***"`. The output is re-encoded from the parsed file, so
+comments and key order are not preserved. A `PUT` containing `"***"` as any
+value is rejected: put secrets in matterbridge's environment overrides,
+`MATTERBRIDGE_<SECTION>_<NAME>_<KEY>` (for example
+`MATTERBRIDGE_SLACK_WORK_TOKEN`), and leave them out of the file.
+
+### Validation and atomic write
+
+A `PUT` is rejected with 400 and the first defect when the body is not valid
+TOML, contains `"***"`, has a `[[gateway]]` without `name`, an `inout`/`in`/`out`
+entry without `account` or `channel`, or references an account `proto.name`
+with no `[proto.name]` table. An accepted body is written to a synced
+temporary file in the same directory, with the original file mode, and
+renamed over the original. On any failure the original file is unchanged.
+
+### Restart semantics
+
+matterbridge calls `viper.WatchConfig()` (`bridge/config/config.go`), which
+only refreshes values read later through its getters; it does not rebuild
+bridges or gateways. `restart_required` is therefore `true` when the set of
+accounts or the `[[gateway]]`/`[[samechannelgateway]]` definitions changed,
+and matterbridge must be restarted to apply them. There is no reload
+endpoint: matterbridge has none, so the hub does not offer one.
