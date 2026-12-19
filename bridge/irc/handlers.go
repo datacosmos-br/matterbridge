@@ -83,10 +83,10 @@ func (b *Birc) handleFiles(msg *config.Message) bool {
 			//
 			// Here we just produce an error to be announced and logged, hoping the
 			// matterbridge operator will finally enable the media server.
-			msg.Text = fmt.Sprintf("Could not share file %s (no mediaserver configured)", fi.Name)
-			b.Local <- config.Message{Text: msg.Text, Username: "<matterbridge>", Channel: msg.Channel, Event: msg.Event}
+			text := fmt.Sprintf("Could not share file %s (no mediaserver configured)", fi.Name)
+			b.Local <- config.Message{Text: text, Username: "<matterbridge>", Channel: msg.Channel, Event: msg.Event}
 
-			b.Log.Error(msg.Text)
+			b.Log.Error(text)
 
 			continue
 		}
@@ -94,13 +94,12 @@ func (b *Birc) handleFiles(msg *config.Message) bool {
 		// File has a public URL, either because it's provided by the remote bridge,
 		// or because the media server is enabled. Share it alongside the
 		// attachment caption, if any.
-		if comment := msg.FileComment(&fi); comment == "" {
-			msg.Text = fi.URL
-		} else {
-			msg.Text = comment + " : " + fi.URL
+		text := fi.URL
+		if comment := msg.FileComment(&fi); comment != "" {
+			text = comment + " : " + fi.URL
 		}
 
-		b.Local <- config.Message{Text: msg.Text, Username: msg.Username, Channel: msg.Channel, Event: msg.Event}
+		b.Local <- config.Message{Text: text, Username: msg.Username, Channel: msg.Channel, Event: msg.Event}
 	}
 
 	return true
