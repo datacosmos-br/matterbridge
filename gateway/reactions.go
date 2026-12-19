@@ -7,8 +7,10 @@ import (
 // reactionState is what the gateway knows about one emoji on one message. Every
 // destination shows a single reaction from the bot, however many people reacted.
 type reactionState struct {
-	reactors map[string]string // reactor (account and user) -> channel ID they reacted in
-	bot      map[string]bool   // channel ID -> whether the bot's reaction is there
+	// reactor (account and user) -> channel IDs they reacted in. One account can serve
+	// several channels of a gateway, so a user can react in more than one of them.
+	reactors map[string]map[string]bool
+	bot      map[string]bool // channel ID -> whether the bot's reaction is there
 }
 
 func reactionStateKey(canonical, emoji string) string {
@@ -32,10 +34,22 @@ func (gw *Gateway) recordReaction(msg *config.Message) {
 		return
 	}
 
+	reactor, channelID := reactorKey(msg), getChannelID(msg)
+
 	if msg.Event == config.EventReactionAdd {
-		state.reactors[reactorKey(msg)] = getChannelID(msg)
-	} else {
-		delete(state.reactors, reactorKey(msg))
+		if state.reactors[reactor] == nil {
+			state.reactors[reactor] = make(map[string]bool)
+		}
+
+		state.reactors[reactor][channelID] = true
+
+		return
+	}
+
+	delete(state.reactors[reactor], channelID)
+
+	if len(state.reactors[reactor]) == 0 {
+		delete(state.reactors, reactor)
 	}
 }
 
@@ -51,7 +65,7 @@ func (gw *Gateway) reactionStateOf(msg *config.Message, create bool) *reactionSt
 
 	state, ok := gw.reactions.Get(key)
 	if !ok && create {
-		state = &reactionState{reactors: make(map[string]string), bot: make(map[string]bool)}
+		state = &reactionState{reactors: make(map[string]map[string]bool), bot: make(map[string]bool)}
 		gw.reactions.Add(key, state)
 	}
 
@@ -61,9 +75,11 @@ func (gw *Gateway) reactionStateOf(msg *config.Message, create bool) *reactionSt
 // botWanted reports whether the bot's reaction belongs on the channel: when someone
 // reacted somewhere else. People reacting in the channel itself are seen there already.
 func (s *reactionState) botWanted(channelID string) bool {
-	for _, where := range s.reactors {
-		if where != channelID {
-			return true
+	for _, channels := range s.reactors {
+		for where := range channels {
+			if where != channelID {
+				return true
+			}
 		}
 	}
 

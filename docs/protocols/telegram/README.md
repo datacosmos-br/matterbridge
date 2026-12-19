@@ -148,9 +148,9 @@ to get a link. Files larger than `MediaDownloadSize` are not downloaded.
 Did you enable `MessageFormat="HTML"` in your config?  
 You could be sending invalid HTML. Set it to `MessageFormat=""`
 
-### Users are shown as "unknown user"
+### Users are shown as "unknown"
 
-matterbridge shows "unknown user" when Telegram sends a message without its sender.
+matterbridge shows "unknown" when Telegram sends a message without its sender.
 
 ### How to use MediaConvertTgs with lottie?
 

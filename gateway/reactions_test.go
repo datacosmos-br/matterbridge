@@ -285,6 +285,12 @@ var reactionStateTests = map[string][]reactionStep{
 		{testSlackAccount, testSlackChannel, testAnn, config.EventReactionAdd, testSlackCopy, []string{sentGeneralAdd, sentOtherAdd}},
 		{testDiscordAccount, "other", testAnn, config.EventReactionAdd, "copy-other", []string{sentSlackAdd}},
 	},
+	"a user reacting in two channels of one account is tracked per channel": {
+		{testDiscordAccount, testDiscordChannel, testAnn, config.EventReactionAdd, testOriginalID, []string{sentOtherAdd, sentSlackAdd}},
+		{testDiscordAccount, "other", testAnn, config.EventReactionAdd, "copy-other", []string{sentGeneralAdd}},
+		// ann still reacts in #general, so only the bot's reaction there goes away.
+		{testDiscordAccount, "other", testAnn, config.EventReactionRemove, "copy-other", []string{sentGeneralRemove}},
+	},
 	"unknown removal removes": {
 		{testSlackAccount, testSlackChannel, "dan", config.EventReactionRemove, testSlackCopy, []string{sentGeneralRemove, sentOtherRemove}},
 	},

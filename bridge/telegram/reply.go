@@ -165,7 +165,7 @@ func (b *Btelegram) quote(message, quoteNick, quoteMessage string) string {
 	limit := b.GetInt(cfgQuoteLengthLimit)
 
 	runes := []rune(quoteMessage)
-	if limit != 0 && len(runes) >= limit {
+	if limit > 0 && len(runes) >= limit {
 		quoteMessage = string(runes[:limit])
 		if len(runes) > limit {
 			quoteMessage += "..."

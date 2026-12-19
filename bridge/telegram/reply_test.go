@@ -73,6 +73,9 @@ func TestQuote(t *testing.T) {
 
 	limited := newTestBridge("QuoteLengthLimit=3\n")
 	assert.Equal(t, "hi (re @joe: hél...)", limited.quote("hi", "joe", "héllo"), "cut at QuoteLengthLimit characters")
+
+	negative := newTestBridge("QuoteLengthLimit=-1\n")
+	assert.Equal(t, "hi (re @joe: héllo)", negative.quote("hi", "joe", "héllo"), "a negative limit doesn't cut")
 	assert.Equal(t, "hi (re @joe: hél)", limited.quote("hi", "joe", "hél"), "no ... when nothing was cut")
 }
 
