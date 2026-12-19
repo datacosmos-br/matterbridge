@@ -183,7 +183,8 @@ func (b *Btelegram) sendReaction(ctx context.Context, msg config.Message) error 
 		return nil
 	}
 
-	shown, changed := b.reactions.Update(msg.Channel+" "+msg.ID, msg.Text, msg.Event == config.EventReactionAdd)
+	// Recorded only once Telegram shows the reaction, so a failed send is retried.
+	shown, changed, commit := b.reactions.Plan(msg.Channel+" "+msg.ID, msg.Text, msg.Event == config.EventReactionAdd)
 	if !changed {
 		return nil
 	}
@@ -219,6 +220,8 @@ func (b *Btelegram) sendReaction(ctx context.Context, msg config.Message) error 
 	if err != nil {
 		return fmt.Errorf("setting the reaction on message %s in %s: %w", msg.ID, msg.Channel, err)
 	}
+
+	commit()
 
 	return nil
 }
