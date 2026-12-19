@@ -127,7 +127,7 @@ curl -XPOST -H 'Content-Type: application/json'  -d '{"text":"test","username":"
 ```
 
 ```json
-{"text":"test","channel":"api","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"","Extra":null}
+{"text":"test","channel":"api","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"8f91d101e8bbd65be3f3a8da57b19a5f","Extra":null}
 ```
 
 #### Edit and delete a posted message

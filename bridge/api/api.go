@@ -41,14 +41,15 @@ func New(cfg *bridge.Config) bridge.Bridger {
 	e.HidePort = true
 
 	b.mrouter = melody.New()
-	b.mrouter.HandleMessage(func(s *melody.Session, msg []byte) {
+	b.mrouter.HandleMessage(func(_ *melody.Session, msg []byte) {
 		message := config.Message{}
 		err := json.Unmarshal(msg, &message)
 		if err != nil {
 			b.Log.Errorf("failed to decode message from byte[] '%s'", string(msg))
 			return
 		}
-		b.handleWebsocketMessage(message, s)
+
+		b.handleWebsocketMessage(message)
 	})
 	b.mrouter.HandleConnect(func(session *melody.Session) {
 		greet := b.getGreeting()
@@ -226,7 +227,7 @@ func (b *API) handleStream(c echo.Context) error {
 	}
 }
 
-func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) {
+func (b *API) handleWebsocketMessage(message config.Message) {
 	message.Channel = "api"
 	message.Protocol = "api"
 	message.Account = b.Account
@@ -243,7 +244,8 @@ func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) 
 		b.Log.Errorf("failed to encode message for loopback '%v'", message)
 		return
 	}
-	_ = b.mrouter.BroadcastOthers(data, s)
+	// Echo to the sender too, so it learns the ID assigned to its message.
+	_ = b.mrouter.Broadcast(data)
 
 	b.Log.Debugf("Sending websocket message from %s on %s to gateway", message.Username, "api")
 	b.Remote <- message

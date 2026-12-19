@@ -1,11 +1,14 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/labstack/echo/v4"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
@@ -78,4 +81,48 @@ func TestPostMessageEditAndDelete(t *testing.T) {
 	code, sent := postMessage(t, api, remote, `{"event":"msg_delete","username":"user","gateway":"gw"}`)
 	require.Equal(t, http.StatusBadRequest, code)
 	require.Empty(t, sent.Username, "a delete without id must not reach the gateway")
+}
+
+// TestWebsocketEchoesMessageWithID checks that a WebSocket client gets its
+// own message back with the ID assigned to it.
+func TestWebsocketEchoesMessageWithID(t *testing.T) {
+	api := newTestAPI(make(chan config.Message, 1))
+	// Stand in for the JSON decoding New does: the client sends the text.
+	api.mrouter.HandleMessage(func(_ *melody.Session, msg []byte) {
+		api.handleWebsocketMessage(config.Message{Text: string(msg), Username: "user", Gateway: "gw"})
+	})
+
+	e := echo.New()
+	e.GET("/", api.handleWebsocket)
+
+	server := httptest.NewServer(e)
+	defer server.Close()
+
+	url := "ws" + strings.TrimPrefix(server.URL, "http") + "/"
+	conn, response, err := websocket.DefaultDialer.Dial(url, nil)
+
+	if response != nil {
+		defer func() { _ = response.Body.Close() }()
+	}
+
+	require.NoError(t, err)
+
+	defer func() { _ = conn.Close() }()
+
+	const text = "echo me"
+
+	require.NoError(t, conn.WriteMessage(websocket.TextMessage, []byte(text)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
+
+	_, data, err := conn.ReadMessage()
+	require.NoError(t, err)
+
+	var echoed struct {
+		Text string `json:"text"`
+		ID   string `json:"id"`
+	}
+
+	require.NoError(t, json.Unmarshal(data, &echoed))
+	require.Equal(t, text, echoed.Text)
+	require.NotEmpty(t, echoed.ID)
 }
