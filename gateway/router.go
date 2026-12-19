@@ -3,6 +3,8 @@ package gateway
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -251,10 +253,20 @@ func (r *Router) routeMessage(msg config.Message) {
 
 		if !filesHandled {
 			gw.handleFiles(&msg)
-			handleFilesComment(&msg)
 
 			filesHandled = true
 		}
+
+		// modifyMessage may change the text again for each gateway, so each
+		// gateway gets its own file list and the comment copied into it is the
+		// text this gateway sends.
+		out := msg
+		if len(msg.Extra["file"]) > 0 {
+			out.Extra = maps.Clone(msg.Extra)
+			out.Extra["file"] = slices.Clone(msg.Extra["file"])
+		}
+
+		handleFilesComment(&out)
 
 		canonical, err := gw.canonicalMsgID(&msg)
 		if err != nil {
@@ -263,7 +275,7 @@ func (r *Router) routeMessage(msg config.Message) {
 		}
 
 		for _, br := range gw.Bridges {
-			msgIDs = append(msgIDs, gw.handleMessage(&msg, br, canonical)...)
+			msgIDs = append(msgIDs, gw.handleMessage(&out, br, canonical)...)
 		}
 
 		// Only record a message that is unknown both as a source and as a
