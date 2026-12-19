@@ -49,6 +49,9 @@ bd show matterbridge-d8u.24 matterbridge-d8u.25 matterbridge-d8u.26
 Esperado: credenciais/lane do cluster, instância Dify e aceite humano em
 upstream#270. Nada mais em `bd ready`; trabalho novo entra com `bd create ...`.
 
+Verificado de novo em 18/12/2026 (dc/main `d4cb7de8`, árvore limpa): os três
+seguem BLOQUEADOS no operador e o próximo comando continua o mesmo.
+
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
 uploads via webhook (`a6b7f345`); `.6` decisão Teams/Meet; `.7` adoção do
@@ -79,8 +82,9 @@ bloqueados: `.24`, `.25`, `.26`.
   `~/.beads-planning`; escritas eram desviadas para lá. `routing.mode: explicit` no
   `.beads/config.yaml` mantém o tracker no DB do projeto.
 - `bd config list` mostra `sync.remote = upstream` no config do DB, enquanto o
-  `.beads/config.yaml` aponta `git+ssh://git@github.com/datacosmos-br/matterbridge`.
-  Nenhum `bd dolt push` foi feito; revisar antes do primeiro push do tracker.
+  `.beads/config.yaml` aponta `origin` (`d4cb7de8`; antes a URL
+  `git+ssh://git@github.com/datacosmos-br/matterbridge`). Nenhum `bd dolt push`
+  foi feito; o primeiro push do tracker aguarda autorização do operador.
 - Fechamento (18/12/2026): `bd config get sync.remote` e `bd config get
   routing.mode` provam que o `config.yaml` tem precedência sobre a camada
   `database`; o remoto Dolt é `origin` para `datacosmos-br/matterbridge`. O
