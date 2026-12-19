@@ -195,6 +195,22 @@ func isGroupJid(identifier string) bool {
 		strings.HasSuffix(identifier, "@broadcast")
 }
 
+// isDirectJid reports whether identifier is a one-to-one chat JID (self, user
+// or device) rather than a group, broadcast or a plain name.
+func isDirectJid(identifier string) bool {
+	jid, err := types.ParseJID(identifier)
+	if err != nil {
+		return false
+	}
+
+	switch jid.Server {
+	case types.DefaultUserServer, types.HiddenUserServer, types.LegacyUserServer:
+		return true
+	default:
+		return false
+	}
+}
+
 func (b *Bwhatsapp) getDevice() (*store.Device, error) {
 	device := &store.Device{}
 
