@@ -68,9 +68,22 @@ func TestNormalizeEmojiNamesMatchCharacters(t *testing.T) {
 }
 
 func TestQualifyEmoji(t *testing.T) {
-	assert.Equal(t, "❤️", QualifyEmoji("❤"), "heart gets its selector back")
-	assert.Equal(t, "👍🏽", QualifyEmoji("👍🏽"), "skin tones stay as they are")
-	assert.Equal(t, "not an emoji", QualifyEmoji("not an emoji"), "unknown text stays as it is")
+	tests := []struct {
+		name, in, want string
+	}{
+		{"plain emoji gets its selector back", "❤", "❤️"},
+		{"skin-toned single emoji", "👍🏽", "👍🏽"},
+		{"skin-toned base that needs a selector", "☝🏽", "☝🏽"},
+		{"skin-toned ZWJ sequence", "🧑🏽\u200d💻", "🧑🏽\u200d💻"},
+		{"skin-toned ZWJ sequence missing a selector", "🏋🏽\u200d♂", "🏋🏽\u200d♂️"},
+		{"unknown text stays as it is", "not an emoji", "not an emoji"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, QualifyEmoji(tt.in))
+		})
+	}
 }
 
 // Qualifying a normalised emoji must give back a form at least as qualified as any the
