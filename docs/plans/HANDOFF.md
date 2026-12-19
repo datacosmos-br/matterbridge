@@ -12,10 +12,28 @@ the exact step, and how to check it. Upstream work is tracked separately in
 | datacosmos-br/matterbridge | #19, #20, #21, #22, #23 | sync with matterbridge-org master; API edit/delete/gateways/stream; webhook bridge; `contrib/matterbridge-hub` (MCP, admin config API, dashboard); vulnerability fixes; non-root image with both binaries; goreleaser v2 config and a release workflow; Cosmos pilot sample config; 12 `upstream/*` branches with PR texts; hub module path `github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub` |
 | datacosmos-br/cosmos-gitops | #358 | `manifests/conversation-robot/`: image `ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1`, `matterbridge-hub` sidecar on port 8090, `matterbridge-env` ExternalSecret, TCP probes |
 | datacosmos-br/cosmos-main | #495, #497 | conversation-robot runbook; `apps/cosmos-gitops` pointer at `d65af8c` |
-| datacosmos-br/ai-hub | #2841, #2843 | dormant `matterbridge` MCP route in `config/mcp.yaml`; two red tests on `dev` fixed |
+| datacosmos-br/matterbridge | #11, #13, #14, #17, #18 | the five copies of upstream PRs that were open on the fork, with their review findings fixed: Telegram over MTProto, reaction bridging, attachment handling, discordgo 0.29.0, XMPP replies and reactions |
+| datacosmos-br/ai-hub | #2841, #2843, #2845 | dormant `matterbridge` MCP route in `config/mcp.yaml`; two red tests on `dev` fixed; the `matterbridge-hub` mise tool (Go backend, installed from source, gated on `MATTERBRIDGE_API_TOKEN`) |
 
-Open: **datacosmos-br/ai-hub#2845** adds the `matterbridge-hub` mise tool (Go backend,
-installed from source, gated on `MATTERBRIDGE_API_TOKEN`). The route stays disabled.
+Open: **datacosmos-br/ai-hub#2847**. With #2845 on `dev`, `make setup` fails in CI whenever the
+hub's newest commit is younger than 24 hours, because CI owned no repository and dropped the
+release-quarantine waiver. #2847 fixes that at the source (the Actions repository owner is a
+governed owner, and a governed owner needs no forge account); its `ci` is green. `dev` stays red
+until it merges. The MCP route stays disabled.
+
+### What changed for operators on 2026-12-19
+
+- **Telegram is a breaking change** (PR #11). The bridge now connects over MTProto. Every
+  telegram account needs `ApiID` and `ApiHash` (from <https://my.telegram.org/apps>) and should
+  set `SessionFile`. `Token` and channel IDs are unchanged. See
+  [docs/protocols/telegram](../protocols/telegram/README.md). The Cosmos pilot has no telegram
+  account, so its deployment does not change.
+- **XMPP uses a forked library** (PR #18). `go.mod` replaces `github.com/xmppo/go-xmpp` with
+  `github.com/sh4sh/go-xmpp` at `485ad27aa55a`, a personal fork, because replies (XEP-0461) and
+  reactions (XEP-0444) are not in a go-xmpp release. Planned: fork it to
+  `marlon-costa-dc/go-xmpp` (a person must click Fork, with "Copy the master branch only"
+  unticked) and point the `replace` there; drop the `replace` when go-xmpp releases the types.
+- **Reactions** are bridged when a bridge sets `Reactions=true` (PR #13); see `docs/settings.md`.
 
 ## Remaining work, in order
 
@@ -27,12 +45,12 @@ packages through its proxy. Do one of these:
 
 - **Enable Actions** on datacosmos-br/matterbridge (Settings, Actions, General), then push the
   tag from a workstation:
-  `git tag -a v1.26.1-dc1 -m "matterbridge v1.26.1-dc1" 247f53ce && git push origin v1.26.1-dc1`.
+  `git tag -a v1.26.1-dc1 -m "matterbridge v1.26.1-dc1" origin/master && git push origin v1.26.1-dc1`.
   `docker-publish.yml` builds and pushes the image, tagged with the git tag name
   (`type=ref,event=tag`, so `v1.26.1-dc1` as the Deployment pins; the semver rule alone would
   drop the `v`); `release.yml` runs goreleaser for the binaries.
-  The tag goes on the `master` merge commit that contains the hub rename (`247f53ce`, PR #23), or
-  on a later `master` commit.
+  The tag goes on the current `master` tip, which contains the hub rename (PR #23) and the five
+  PRs merged on 2026-12-19.
 - **Or build and push by hand** from a workstation that is logged in to GHCR:
   `docker build -t ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1 . && docker push ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1`.
 
@@ -62,16 +80,11 @@ Check: `kubectl -n conversation-robot get externalsecret matterbridge-env` shows
 
 Promote to dc-prod and dc-control only after dc-dese is accepted, as cosmos-main's AGENTS.md describes.
 
-### 4. Merge ai-hub#2845, then enable the MCP route
+### 4. Merge ai-hub#2847, then enable the MCP route
 
-1. Merge #2845 when its CI is green. The agent container could not run `make lints` or the
-   mise-backed tests (no managed mise binary there); CI runs them.
-2. Open question #2845 leaves to CI or a host: the hub module has no tags, so mise's `latest` for
-   the Go backend must fall back to `go list -m <module>@latest`. On a host:
-   `mise install go:github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub@latest`.
-   If mise refuses an untagged module, the fix is a module tag
-   `contrib/matterbridge-hub/v0.1.0` on `master` (same tag permission as step 1), not a pinned
-   pseudo-version: a pinned Go version would need a checksum that a source build does not have.
+1. Merge #2847 (its `ci` is green; it needs the operator's approval). #2845 is already on `dev`.
+2. Settled in CI: mise resolves the untagged hub module to a pseudo-version of the newest
+   `master` commit, so no module tag is needed.
 3. Once the deploy provides `MATTERBRIDGE_API_URL` (the API bridge's URL, reachable from the
    agents' host) and `MATTERBRIDGE_API_TOKEN` (`api_token` above) to the ai-hub hosts, set
    `enabled: true` on the `matterbridge` entry of `src/ai_hub/config/mcp.yaml`, update
@@ -91,5 +104,6 @@ by an LLM and asks for disclosure of any LLM use.
 ## Not verified anywhere yet
 
 The image build (Docker Hub rate limits blocked the base image pull in the agent container), the
-cluster, Vault, Argo CD, real WhatsApp and Discord accounts, a real `mise install` of the hub, and
-the MCP route on a host.
+cluster, Vault, Argo CD, the MCP route on a host, and every real chat account: WhatsApp, Discord,
+Telegram over MTProto (needs `ApiID`/`ApiHash` and a bot), XMPP replies and reactions, and Matrix
+reactions were only exercised by unit tests.
