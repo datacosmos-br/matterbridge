@@ -24,7 +24,9 @@ lidos e adotados:
 
 ## Tracker
 Epic `matterbridge-d8u` (backlog recuperado) com 19 filhos, 19/19 fechados em
-18/12/2026; o epic também foi fechado. Prioridades:
+18/12/2026; o epic foi fechado e reaberto na F1 (18/12/2026), que criou
+`.20`-`.26`: `.20`-`.23` fechados; `.24` (cluster/credenciais), `.25` (instância
+Dify) e `.26` (aceite humano upstream) bloqueados no operador. Prioridades:
 - P2: `.4` shutdown gracioso, `.8` WhatsApp LID→PN, `.9` WhatsApp reactions/poll/sticker/status.
 - P3: `.5` Discord upload delete, `.6` Teams meeting/Meet, `.7` adbenitez#2044,
   `.10` matriz de paridade, `.11` Dify plugin/CRUD/workflows, `.12` auditoria AI-parity,
@@ -40,10 +42,12 @@ preservada, já contida em `dc/main`); tracker com dono único efetivo
 Próximo comando exato:
 
 ```
-bd ready
+bd show matterbridge-d8u.24 matterbridge-d8u.25 matterbridge-d8u.26
 ```
 
-Esperado: vazio (backlog fechado). Trabalho novo entra com `bd create ...`.
+Esperado: os três bloqueios externos (cluster/credenciais, instância Dify,
+aceite humano em upstream#270). Nada mais em `bd ready`; trabalho novo entra
+com `bd create ...`.
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
@@ -59,7 +63,12 @@ httptest (`2f898aad`, make check exit 0); `.18` teste de relay do msteams
 (`2315c686`) e correções da lane `wip/matterbridge-d8u.17` portadas
 (`d4be173b`: `EditSupport`, guarda de edit órfão, refactor do Discord), com
 `make check` exit 0 na tip.
-Nenhum bead aberto.
+
+F1 (18/12/2026): `.20` upload de arquivo no msteams (`964b5b54`); `.21` delete no
+vk e impossibilidade documentada no mumble (`bf82146a`); `.22` ParentID nativo em
+nctalk/vk, api pass-through e demais documentados (`4b46ab8c`); `.23` decisões de
+captions/threads na matriz (`f0ae4db1`). Gates verdes em cada fatia. Abertos e
+bloqueados: `.24`, `.25`, `.26`.
 
 ## Notas
 - Sync de lanes (18/12/2026): `wip/matterbridge-d8u.17` e `dc/main` sincronizadas
