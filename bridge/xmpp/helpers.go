@@ -48,7 +48,7 @@ func (b *Bxmpp) announceUploadedFile(to string, text string, urlDesc string, url
 	// Send separate message with the username and optional file comment
 	// because we can't have an attachment comment/description.
 	_, err := b.xc.Send(xmpp.Chat{
-		Type:   "groupchat",
+		Type:   chatTypeGroup,
 		Remote: to,
 		// This contains the uploader name, and the optional caption
 		Text: text,
@@ -59,7 +59,7 @@ func (b *Bxmpp) announceUploadedFile(to string, text string, urlDesc string, url
 	}
 
 	_, err = b.xc.SendOOB(xmpp.Chat{
-		Type:   "groupchat",
+		Type:   chatTypeGroup,
 		Remote: to,
 		Oob: xmpp.Oob{
 			Url: urlStr,
