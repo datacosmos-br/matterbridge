@@ -163,3 +163,27 @@ func TestHandleUploadFileSendsASharedCommentOnce(t *testing.T) {
 	assert.Equal(t, int32(1), comments.Load(), "the shared comment was sent more than once")
 	assert.Equal(t, "7;8;5", id, "the comment is bridged once")
 }
+
+func TestHandleEditUsesTheFirstOfSeveralIDs(t *testing.T) {
+	var edited atomic.Value
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "getMe":
+			_, _ = io.WriteString(w, `{"ok":true,"result":{"id":1,"is_bot":true,"first_name":"bot"}}`)
+		case "editMessageText":
+			edited.Store(r.FormValue("message_id"))
+
+			_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":7,"date":0,"chat":{"id":1}}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	b := newTestBridge(t, srv)
+
+	_, err := b.handleEdit(&config.Message{ID: "7;8", Text: "new"}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "7", edited.Load())
+}

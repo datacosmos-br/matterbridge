@@ -484,7 +484,7 @@ func (b *Btelegram) handleDelete(msg *config.Message, chatid int64) (string, err
 
 // handleEdit handles message editing.
 func (b *Btelegram) handleEdit(msg *config.Message, chatid int64) (string, error) {
-	msgid, err := strconv.Atoi(msg.ID)
+	msgid, err := b.intParentID(msg.ID)
 	if err != nil {
 		return "", err
 	}
