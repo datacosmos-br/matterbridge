@@ -1,99 +1,113 @@
 # Mapa de módulos do matterbridge (D-MB-0001)
 
-Inventário canônico por módulo: o que cada pacote é, o que faz e onde o detalhe
-dele é documentado. Este documento é o índice; o detalhe pertence ao dono de
-cada módulo (`docs/protocols/<bridge>`, `docs/api`, `docs/advanced`,
-`docs/development/protocol.md`). Decisões: `A-MB-0001` e `A-MB-0002`.
+Inventário canônico por módulo: o que cada pacote é, o que faz, quem consome e
+onde o detalhe dele é documentado. Este documento é o índice; o detalhe
+pertence ao dono de cada módulo (`docs/protocols/<bridge>`, `docs/api`,
+`docs/advanced`, `docs/development/protocol.md`). Decisões: `A-MB-0001` e
+`A-MB-0002`. O código é o SSOT; este mapa é a visão de conjunto.
 
-## Visão de conjunto
+## Fluxo de uma mensagem
 
 ```
-matterbridge.go (main)
-  └─ gateway.Router            um processo, N gateways
-       ├─ gateway.Gateway      um gateway configurado (inout pairs)
-       │    ├─ messages        mapa canônico <-> IDs por destino (LRU ou sqlite)
-       │    ├─ transcript      histórico recente para resumos Dify
-       │    └─ Tengo           modificadores de mensagem (entrada/saída)
-       └─ bridge.Bridge        uma conta conectada por protocolo
-            └─ Bridger          implementação do protocolo (bridge/<proto>)
+plataforma A -> bridge/<proto> (recebe, monta config.Message)
+             -> Router.routeMessage (gateway/router.go)
+             -> Gateway.handleMessage / SendMessage (gateway/gateway.go)
+             -> bridge/<proto> de destino (Send) -> plataforma B
 ```
 
-Fluxo de entrada: handler do protocolo monta `config.Message` -> `b.Remote` ->
-`Router.routeMessage` -> resolve o canônico -> `Gateway.handleMessage` por
-destino -> `Gateway.SendMessage` (transforma, resolve ID alvo) -> `dest.Send`.
+1. O bridge de origem traduz o evento nativo para `config.Message` e envia no
+   canal `Remote` (o `Router.Message`).
+2. O `Router` normaliza o protocolo, trata eventos especiais e comandos
+   (opt-out, Dify) e, para cada `[[gateway]]`, aplica ignore/modificações,
+   resolve o ID canônico no `messagemap` e distribui por bridge de destino.
+3. `Gateway.SendMessage` escolhe o canal de destino, resolve o ID alvo de
+   edit/delete, resolve `ParentID`, aplica avatar/nick/Tengo e chama `dest.Send`.
+4. O bridge de destino converte `config.Message` para a API nativa.
 
-Fluxo de saída: `Send` do protocolo publica no serviço e devolve o ID nativo; o
-gateway registra o par (canônico, destino) para que edits, deletes e reactions
-posteriores resolvam a mensagem certa em cada lado.
+Fluxo inverso: `Send` devolve o ID nativo e o gateway registra o par (canônico,
+destino) para que edits, deletes e reactions posteriores resolvam a mensagem
+certa em cada lado.
 
 ## Núcleo
 
-| Módulo | O que é | O que faz | Doc |
+| Módulo | Caminho | O que é / faz | Doc |
 |---|---|---|---|
-| `matterbridge.go` (main) | entrada do binário | lê flags (`-conf`, `-debug`, `-version`, `-gops`, `-nocolor`, identidades), carrega config, inicia o Router, trata SIGINT/SIGTERM e encerra com `Shutdown complete` | `docs/running.md`, `docs/config.md` |
-| `bridge` | contrato de protocolo | define `Bridger` (Send, Connect, JoinChannel, Disconnect, NewHttpRequest, NewHttpClient, SanitizeNick), `Bridge` (instância: conta, protocolo, canais, log, config) e `Config` (Bridge + canal `Remote`) | `docs/development/protocol.md` |
-| `bridge/config` | modelo compartilhado | `Message` e constantes de evento (join/leave/topic/failure/`msg_delete`/`msg_edit`/`reaction`/...), `ChannelInfo`, settings de `Protocol`, loader (viper) e valores de `BridgeValues` | `docs/settings.md`, `docs/config.md` |
-| `gateway` | orquestração | `Router` (carrega configuração, constrói bridges/gateways, `Start`/`Stop`, `routeMessage`, `userStore`, eco de deletes, comandos Dify) e `Gateway` (mapa de mensagens, transcript, Tengo, `SendMessage`, resolução de ID alvo) | `docs/advanced/tengo.md`, `docs/advanced/tengo_settings.md` |
-| `bridge/helper` | utilidades entre bridges | download autenticado de arquivos, tratamento de `Extra`/`FileInfo`, corte e divisão de mensagens, HTML->markdown, conversão de imagem | `docs/advanced/mediaserver.md` |
+| Entrada | `matterbridge.go` | `main`: flags (`-conf`, `-debug`, `-version`, `-gops`, `-nocolor`, `-identity-link/unlink/list`), logger, config, `Router.Start()`, SIGINT/SIGTERM e `Stop()` (shutdown gracioso). | `docs/running.md`, `docs/config.md` |
+| Framework de bridge | `bridge/bridge.go` | Contrato `Bridger` (`Send`, `Connect`, `JoinChannel`, `Disconnect`, `NewHttpRequest/Client`, `SanitizeNick`) e `Bridge` (identidade `protocol.name`, canais, membros, config). `Config` liga o bridge ao canal `Remote`. | `docs/development/protocol.md` |
+| Contrato de mensagem | `bridge/config/` | `Message` (texto, canal, autor, `Event`, `ParentID`, `Reactions`, `Extra`), `Protocol` (settings do `[general]`), `Bridge`, `Gateway`, `ChannelInfo`, `FileInfo`; carrega TOML via Viper. | `docs/settings.md`, `docs/config.md` |
+| Utilidades | `bridge/helper/` | Split/clip de mensagens, download/upload de arquivos, conversão de mídia e attachments, HTML->markdown. | `docs/advanced/mediaserver.md` |
 
-## Submódulos do gateway
+## Gateway
 
-| Módulo | O que é | O que faz |
+| Módulo | Caminho | O que é / faz |
 |---|---|---|
-| `gateway/bridgemap` | registro de protocolos | `FullMap` (factory por protocolo) e mapas de capacidade: `UserTypingSupport`, `SanitizeNickSupport`, `ReactionSupport`, `EditSupport`; um arquivo `b<proto>.go` por protocolo |
-| `gateway/dify` | integração Dify | settings (`DifyURL`, `DifyAPIKey`, `DifyTriageAPIKey`, `IdentityStorePath`, `DifyTriageCommand`), cliente de workflow, identity store (chat user -> usuário corporativo), transcript e interceptação dos comandos de resumo/triagem |
-| `gateway/samechannel` | mapeamento de canal | resolve gateways em que entrada e saída compartilham o mesmo canal |
-| `gateway/sqlitedb` | persistência | wrapper sqlite usado pelo mapa de mensagens e pelo identity store |
-| `gateway/messagemap.go` | mapa canônico | interface `messageMap` com implementação LRU e sqlite; registra fonte e cópias por destino (`BrMsgID`) |
+| Router | `gateway/router.go` | Dono do canal de entrada, dos bridges, dos gateways e dos stores. `Start`/`Stop`/`Close`, `routeMessage`, echo de deletes. |
+| Gateway | `gateway/gateway.go` | Um bloco `[[gateway]]`: mapeia canais, resolve destino (`targetMsgID`), monta e envia (`SendMessage`), guarda o transcript Dify e os modificadores Tengo. |
+| Handlers | `gateway/handlers.go` | Eventos por tipo, `skipDest`, `handleMessage`, arquivos, `ignoreEvent`. |
+| Message map | `gateway/messagemap.go` | Mapa canônico (`protocolo ID`) <-> IDs de cada destino e da origem; LRU padrão ou sqlite persistente (`BrMsgID`). |
+| Opt-out | `gateway/optout.go` | Comandos de opt-in/opt-out e redação de mensagens de quem optou por sair. |
+| Dify | `gateway/summary.go`, `gateway/dify/` | Comandos `!summary`/`!triage`, cliente do workflow, settings (`DifyURL`, `DifyAPIKey`, `DifyTriageAPIKey`, `IdentityStorePath`), identity store sqlite e transcript. |
+| Capacidades | `gateway/bridgemap/` | Registra factories por protocolo (build tags `no<protocol>`) e capacidades: `UserTypingSupport`, `ReactionSupport`, `EditSupport`, `SanitizeNickSupport`. |
+| Same channel | `gateway/samechannel/` | Expande um gateway "same channel" em gateways por canal. |
+| SQLite | `gateway/sqlitedb/` | Abre os bancos sqlite dos stores do gateway com o mesmo contrato. |
 
-## Bridges (protocolos)
+## Bridges (`bridge/<protocolo>`)
 
-Cada bridge implementa `Bridger`; o detalhe de configuração fica em
-`docs/protocols/<proto>/`. Todos entram em `gateway/bridgemap`.
+Cada diretório implementa `Bridger` para um protocolo; o nome de conta é
+`<protocolo>.<nome>` e a chave em `bridgemap.FullMap` é a do init.
 
-| Protocolo | Tipo | O que faz |
+| Protocolo | Pacote | Observações |
 |---|---|---|
-| `api` | `bridge/api` | expõe HTTP + WebSocket para clientes externos injetarem/lerem mensagens (`docs/api`) |
-| `discord` | `Bdiscord` | Discord via discordgo; transmissor de webhook em `bridge/discord/transmitter` |
-| `fluxer` | `Bfluxer` | integração com o serviço Fluxer |
-| `irc` | `Birc` | IRC |
-| `mastodon` | `Bmastodon` | Mastodon |
-| `matrix` | `Bmatrix` | Matrix via mautrix |
-| `mattermost` | `Bmattermost` | Mattermost via `matterclient` |
-| `msteams` | `Bmsteams` | Microsoft Teams |
-| `mumble` | `Bmumble` | Mumble |
-| `nctalk` | `Btalk` | Nextcloud Talk |
-| `rocketchat` | `Brocketchat` | Rocket.Chat |
-| `slack` | `Bslack`/`BLegacy` | Slack via socket mode e legado via RTM |
-| `sshchat` | `Bsshchat` | SSH-chat |
-| `stoat` | `Bstoat` | Stoat |
-| `telegram` | `Btelegram` | Telegram |
-| `vk` | `Bvk` | VK |
-| `whatsappmulti` | `Bwhatsapp` | WhatsApp multi-device via whatsmeow |
-| `xmpp` | `Bxmpp` | XMPP |
-| `zulip` | `Bzulip` | Zulip |
+| `api` | `bridge/api` | Superfície HTTP/WebSocket genérica; terceiros conectam por ela (`docs/api`). |
+| `discord` | `bridge/discord` | Typing, reactions e edits; transmissor de webhook em `bridge/discord/transmitter`. |
+| `fluxer` | `bridge/fluxer` | Edits. |
+| `irc` | `bridge/irc` | Sanitização de nick. |
+| `mastodon` | `bridge/mastodon` | - |
+| `matrix` | `bridge/matrix` | Edits. |
+| `mattermost` | `bridge/mattermost` | Edits; cliente em `matterclient`/módulo externo. |
+| `msteams` | `bridge/msteams` | Graph API; threads/replies e upload de arquivos. |
+| `mumble` | `bridge/mumble` | Sem operação de delete no protocolo. |
+| `nctalk` | `bridge/nctalk` | Replies (`ReplyTo`). |
+| `rocketchat` | `bridge/rocketchat` | Edits. |
+| `slack` / `slack-legacy` | `bridge/slack` | RTM (legacy) ou Events API via socket mode; typing, reactions e edits. |
+| `sshchat` | `bridge/sshchat` | - |
+| `stoat` | `bridge/stoat` | Plugin `lightning`. |
+| `telegram` | `bridge/telegram` | Edits. |
+| `vk` | `bridge/vk` | Delete e replies. |
+| `whatsapp` | `bridge/whatsappmulti` | whatsmeow; reactions, edits, captions, replies. |
+| `xmpp` | `bridge/xmpp` | - |
+| `zulip` | `bridge/zulip` | Edits. |
 
-## Módulos auxiliares
+## Serviços auxiliares e operação
 
-| Módulo | O que é | O que faz |
+| Módulo | Caminho | O que é / faz |
 |---|---|---|
-| `matterclient` | cliente Mattermost | REST + WebSocket usado pelo bridge mattermost |
-| `matterhook` | webhooks Mattermost | entrada/saída de webhooks no formato Mattermost/Slack |
-| `hook/rockethook` | webhook Rocket.Chat | cliente HTTP do webhook de saída do Rocket.Chat |
-| `internal` | scripts embutidos | scripts Tengo (`outmessage.tengo`) embutidos com go-bindata |
-| `version` | versão | `Release` e `GitHash` (este carimbado pelo build) |
+| Mattermost webhook | `matterhook/` | Cliente de webhooks de entrada/saída do Mattermost. |
+| Rocket.Chat webhook | `hook/rockethook/` | Cliente de webhook do Rocket.Chat. |
+| Assets | `internal/` | Assets embutidos (`bindata.go`) e o script Tengo `internal/tengo/outmessage.tengo`. |
+| Versão | `version/` | `Release` e `GitHash` (este injetado no build). |
+| Cliente Mattermost | `matterclient/` | Apenas README: o cliente é o módulo externo `github.com/matterbridge/matterclient`. |
+| Deploy | `deploy/helm/matterbridge/` | Chart Helm (Deployment, Service, ConfigMap, ServiceAccount, PVC, probes). |
+| Operação | `contrib/`, `docker/`, `.github/workflows/` | Unit systemd, imagens e CI. |
+| Documentação | `docs/` | Protocolos, planos, ADRs, runbooks, API. |
 
-## Modelo de mensagem e eventos
+## Eventos do contrato
 
-`config.Message` carrega `Text`, `Channel`, `Username`, `UserID`, `Avatar`,
-`Account`, `Event`, `Protocol`, `Gateway`, `ParentID`, `Timestamp`, `ID`,
-`Extra` e `Reactions`. Eventos especiais trafegam com semântica própria:
+`config.Message.Event` carrega o evento quando a mensagem não é texto novo:
+`msg_delete`, `msg_edit`, `reaction`, `user_typing`, `join`, `leave`,
+`topic_change`, `file_delete`, `get_channel_members`, `failure`,
+`rejoin_channels`, `avatar_download`, `user_action`, `notice_irc`.
 
-- `msg_delete`: `ID` é a mensagem a apagar (o gateway resolve o ID por destino).
-- `msg_edit`: `ID` é a mensagem editada e `Text` o novo conteúdo.
-- `reaction`: `ParentID` é a mensagem reagida e `Reactions` os emojis.
-- `user_typing`, `join/leave`, `topic_change`, `avatar_download`, `failure`:
-  tratados pelos capabilities maps e pelas opções de gateway.
+- Um evento que cria mensagem nova tem `ID` próprio.
+- Edit/delete usam `ID` como o alvo.
+- Uma reação usa `ParentID` como alvo e `Reactions`, sem `ID`.
+- Um edit usa `ID` como alvo e `Text` como novo conteúdo.
+
+## Capacidades declaradas
+
+Só os bridges listados em `gateway/bridgemap` recebem cada evento: typing,
+reaction e edit são filtrados por `skipDest` quando o protocolo não declara a
+capacidade. Os demais eventos seguem o caminho genérico.
 
 ## Pontos de extensão
 
