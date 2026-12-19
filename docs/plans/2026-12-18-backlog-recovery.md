@@ -75,6 +75,13 @@ vk e impossibilidade documentada no mumble (`bf82146a`); `.22` ParentID nativo e
 nctalk/vk, api pass-through e demais documentados (`4b46ab8c`); `.23` decisões de
 captions/threads na matriz (`f0ae4db1`). Gates verdes em cada fatia. Abertos e
 bloqueados: `.24`, `.25`, `.26`.
+Docs de módulos (19/12/2026): `docs/development/modules.md` mapeia todos os
+módulos e `ADR-0002`/`A-MB-0002` (`docs/codes-index.md`) fixa a organização e a
+direção dos ponteiros; `docs/protocols/README.md` corrigido (whatsappmulti,
+mattermost, Fluxer, Twitch sem bridge no tree). `dc/main` publicado em `origin`
+(`0dcd16a8`). Superfícies: Notion (página matterbridge com o mapa e links),
+Jira COSM206-453 (comentários 176403/176435), Confluence 2873065505 (filha do
+índice Cosmos), beads no rig do Gas City publicado.
 
 ## Notas
 - Operação (19/12/2026, OP16): Gas City suspenso até segunda ordem - só
