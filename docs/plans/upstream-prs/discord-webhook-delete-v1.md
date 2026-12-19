@@ -2,7 +2,7 @@ Branch: `upstream/discord-webhook-delete-v1` (1 commit on master)
 
 ## Summary
 
-Fixes #42 for the Discord bridge: when a delete event arrives, messages the bridge sent through a webhook are now deleted with the webhook token (`DELETE /webhooks/{id}/{token}/messages/{msg}`), so the bot no longer needs the "Manage Messages" permission for them.
+Fixes #42 for the Discord bridge: when a delete event arrives, messages the bridge sent through a webhook are now deleted with the webhook token (`DELETE /webhooks/{id}/{token}/messages/{msg}`), so the bot no longer needs the "Manage Messages" permission for them. Messages whose webhook ID is no longer in the cache (after a restart or an eviction) are still deleted by the bot user, which keeps needing "Manage Messages".
 
 - `transmitter.Delete` deletes a message through the channel's webhook (mirrors the existing `Edit`).
 - The bridge remembers the IDs it sent through webhooks in a bounded LRU cache (5000 entries).

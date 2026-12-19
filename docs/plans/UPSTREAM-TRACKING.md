@@ -12,7 +12,8 @@ matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
 
 ## Branches kept for upstream PRs
 
-Each branch is one commit on upstream master `3b90c8d4` (except where stacked), with its
+Each branch is based on upstream master `3b90c8d4` (the three `api-*` branches carry two
+commits, and `gateway-persistent-msgmap-v1` is stacked on `gateway-brmsgid-delete-v1`), with its
 PR text, including the LLM usage disclosure, in `docs/plans/upstream-prs/<branch>.md`.
 A human maintainer of this fork reviews each one, sets the author, and opens the PR
 (`gh pr create -R matterbridge-org/matterbridge --base master --head datacosmos-br:upstream/<branch>`)
@@ -30,7 +31,7 @@ only once upstream agrees in #270. When upstream merges or rejects one, delete t
 | `upstream/gateway-optout-v1` | `!optout`, `!optoutmedia`, `!optin` behind `UserStorePath` | — |
 | `upstream/api-gateways-v1` | `GET /api/gateways` | — |
 | `upstream/api-edit-delete-v1` | edit and delete through the api bridge by `id` | — |
-| `upstream/api-stream-broadcast-v1` | `/api/stream` sends every message to every client | — |
+| `upstream/api-stream-broadcast-v1` | `/api/stream` gives every client its own copy of each message (100-message queue per client, oldest dropped when full; deletes are not streamed) | — |
 | `upstream/webhook-bridge-v1` | outbound `webhook` bridge with Standard Webhooks signatures | — |
 
 Not split out: WhatsApp reactions (upstream #284, adopted below, covers them) and the

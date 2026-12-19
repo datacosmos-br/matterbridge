@@ -8,7 +8,7 @@ Adds an optional `[general] UserStorePath` setting: a sqlite database of user re
 - `!optoutmedia`: relay their text but redact attachments (attachment comments are kept, on their own lines)
 - `!optin`: relay their messages normally again
 
-When `UserStorePath` is empty (the default), no command is intercepted and every message is relayed exactly as before: the router hook returns immediately when no store is configured.
+When `UserStorePath` is empty (the default), no command is intercepted and no message is redacted (other settings still apply as usual): the router hook returns immediately when no store is configured.
 
 A store that cannot be opened makes `NewRouter` fail at startup. A message whose sender's preference cannot be read is dropped and logged, so opted-out content never leaks. Bridges that do not report user IDs get an explanatory reply to the commands.
 
@@ -17,7 +17,7 @@ The change is self-contained in `gateway/optout.go` plus a small hook in `gatewa
 ## Testing
 
 - `go build -tags goolm ./...`
-- `go test -count=1 -tags goolm ./gateway/...`: new `gateway/optout_test.go` covers store round-trip and persistence across reopen, per-account isolation, redaction for each status, redaction through the router hook, and that nothing is intercepted or modified without `UserStorePath`
+- `go test -count=1 -tags goolm ./gateway/...`: new `gateway/optout_test.go` covers store round-trip and persistence across reopen, per-account isolation, redaction for each status, redaction through `Router.handleUserPreferences`, and that nothing is intercepted or modified without `UserStorePath`
 - `golangci-lint run --build-tags=goolm` with the default and `.golangci-incremental.yaml` configs: 0 issues
 
 ## LLM usage disclosure
