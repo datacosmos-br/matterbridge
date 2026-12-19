@@ -91,6 +91,11 @@
 
 ## Bugfixes
 
+- security
+  - update the dependencies govulncheck reports as reachable: golang.org/x/net, golang.org/x/image,
+    echo, klauspost/compress, grpc, the Mattermost public module and slack-go (the API bridge no
+    longer pulls in the unmaintained golang-jwt v3); build with Go 1.26.12 for the net/http and
+    mime/multipart fixes
 - api
   - every `/api/stream` client now receives every message; before, connected clients took turns
     on one shared buffer and each saw only part of the traffic, and a stream emptied the buffer
