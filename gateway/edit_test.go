@@ -91,3 +91,17 @@ func TestEditToUnsupportedBridgeIsSkipped(t *testing.T) {
 		require.Empty(t, rec.take())
 	}
 }
+
+func TestEditOfUnknownMessageIsNotRecorded(t *testing.T) {
+	r, recs := newDeleteRouter(t, "")
+	relayNew(t, r, recs)
+
+	r.routeMessage(recMsg("rec.b", "b", "unknown", config.EventMsgEdit, "edited"))
+
+	// An edit never creates a message: it must not become a source record.
+	for _, gw := range r.Gateways {
+		canonical, err := gw.messages.findCanonical("rec unknown", "brec.b")
+		require.NoError(t, err)
+		require.Empty(t, canonical)
+	}
+}
