@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -129,11 +130,27 @@ func (b *API) Send(msg config.Message) (string, error) {
 		b.Log.Errorf("failed to encode message  '%s'", msg)
 	}
 
+	// Every stream queue receives this same line, so no consumer may modify it.
+	line := slices.Concat(data, []byte("\n"))
+
 	for queue := range b.streams {
 		select {
-		case queue <- data:
+		case queue <- line:
 		default:
-			b.Log.Warnf("dropping message from %s for a slow stream client", msg.Username)
+			// The queue is full: drop its oldest message to make room. Send
+			// holds b.Lock and is the only producer, so the second send
+			// always finds a free slot.
+			b.Log.Warnf("dropping the oldest queued message for a slow stream client to deliver one from %s", msg.Username)
+
+			select {
+			case <-queue:
+			default:
+			}
+
+			select {
+			case queue <- line:
+			default:
+			}
 		}
 	}
 
@@ -208,6 +225,11 @@ func (b *API) getGreeting() config.Message {
 }
 
 func (b *API) handleStream(c echo.Context) error {
+	// Subscribe before greeting, so no message sent once the client has the
+	// greeting is missed.
+	queue := b.subscribe()
+	defer b.unsubscribe(queue)
+
 	c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	c.Response().WriteHeader(http.StatusOK)
 
@@ -218,13 +240,10 @@ func (b *API) handleStream(c echo.Context) error {
 
 	c.Response().Flush()
 
-	queue := b.subscribe()
-	defer b.unsubscribe(queue)
-
 	for {
 		select {
 		case data := <-queue:
-			_, err := c.Response().Write(append(data, '\n'))
+			_, err := c.Response().Write(data)
 			if err != nil {
 				return err
 			}
@@ -236,8 +255,8 @@ func (b *API) handleStream(c echo.Context) error {
 	}
 }
 
-// subscribe registers a queue that receives every message, JSON encoded,
-// sent after it.
+// subscribe registers a queue that receives every message sent after it, as
+// a newline-terminated JSON line shared with the other queues.
 func (b *API) subscribe() chan []byte {
 	queue := make(chan []byte, streamQueueSize)
 
