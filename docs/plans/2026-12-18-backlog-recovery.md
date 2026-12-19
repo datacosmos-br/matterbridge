@@ -34,20 +34,20 @@ Dify) e `.26` (aceite humano upstream) bloqueados no operador. Prioridades:
 - P4: `.3` saneamento do tracker (fechado nesta fase).
 
 ## Cursor
-Fechamento de 18/12/2026: lane `wip/matterbridge-d8u.17` aposentada (branch
-preservada, já contida em `dc/main`); tracker com dono único efetivo
-`datacosmos-br/matterbridge`; branches históricas declaradas; zero PRs.
-`make check` exit 0 em `49f5db90`.
+F2 executada em 18/12/2026 até o limite local: tip revalidada (`make check`
+exit 0 em `ff6e5bdf`), `.24/.25/.26` marcados `blocked` + label `human` (nada
+além do epic em `bd ready`), chart validado por `helm lint`/`helm template`,
+smoke real do binário (SIGTERM -> `Shutdown complete`, exit 0) e tracker com
+`sync.remote=origin`; o primeiro push do tracker aguarda autorização explícita.
 
-Próximo comando exato:
+Próximo comando exato (quando o operador desbloquear):
 
 ```
 bd show matterbridge-d8u.24 matterbridge-d8u.25 matterbridge-d8u.26
 ```
 
-Esperado: os três bloqueios externos (cluster/credenciais, instância Dify,
-aceite humano em upstream#270). Nada mais em `bd ready`; trabalho novo entra
-com `bd create ...`.
+Esperado: credenciais/lane do cluster, instância Dify e aceite humano em
+upstream#270. Nada mais em `bd ready`; trabalho novo entra com `bd create ...`.
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
