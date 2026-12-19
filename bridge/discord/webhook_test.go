@@ -1,6 +1,13 @@
 package bdiscord
 
 import (
+	"encoding/json"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/bwmarrin/discordgo"
@@ -124,4 +131,105 @@ func TestRegisterChannelWebhooksOfForumThreads(t *testing.T) {
 		"The WebhookURL of a forum thread should be registered under the forum ID")
 	assert.False(t, b.transmitter.AddWebhook("21", &discordgo.Webhook{ID: "5678"}),
 		"The WebhookURL of a forum thread should not be registered under the thread ID")
+}
+
+// webhookRecorder answers every Discord REST request with a sent message and
+// records the content of each webhook execution.
+type webhookRecorder struct {
+	contents []string
+}
+
+func (r *webhookRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	var params discordgo.WebhookParams
+
+	mediaType, mediaParams, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+	if err != nil {
+		return nil, err
+	}
+
+	if mediaType == "multipart/form-data" {
+		var form *multipart.Form
+
+		form, err = multipart.NewReader(req.Body, mediaParams["boundary"]).ReadForm(1 << 20)
+		if err != nil {
+			return nil, err
+		}
+
+		err = json.Unmarshal([]byte(form.Value["payload_json"][0]), &params)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		err = json.NewDecoder(req.Body).Decode(&params)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	r.contents = append(r.contents, params.Content)
+
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"id":"` + strconv.Itoa(len(r.contents)) + `"}`)),
+		Request:    req,
+	}, nil
+}
+
+func newWebhookSendTestBridge(t *testing.T) (*Bdiscord, *webhookRecorder) {
+	t.Helper()
+
+	session, err := discordgo.New("Bot token")
+	require.NoError(t, err)
+
+	recorder := &webhookRecorder{}
+	session.Client = &http.Client{Transport: recorder}
+
+	b, _ := newReactionTestBridge()
+	b.Bridge.Config = config.NewConfigFromString(b.Log.Logger, []byte("[discord.test]\n"))
+	b.nickMemberMap = map[string]*discordgo.Member{"alice": {User: &discordgo.User{ID: "7"}}}
+	b.transmitter = transmitter.New(session, testGuild, "matterbridge", false)
+	b.transmitter.Log = b.Log
+	b.webhookMessages = newWebhookMessages(t)
+
+	require.False(t, b.transmitter.AddWebhook(testChannel, &discordgo.Webhook{ID: "1", Token: "secret"}))
+
+	return b, recorder
+}
+
+func TestHandleEventWebhookFileCommentWithMention(t *testing.T) {
+	data := []byte("image")
+
+	cases := map[string]struct {
+		text, comment string
+		contents      []string
+	}{
+		"caption repeating the text is not posted twice": {
+			text: "look @alice", comment: "look @alice",
+			contents: []string{"look <@7>", ""},
+		},
+		"caption differing from the text keeps its mention": {
+			text: "hi @alice", comment: "for @alice",
+			contents: []string{"hi <@7>", "for <@7>"},
+		},
+		"caption without text keeps its mention": {
+			comment:  "for @alice",
+			contents: []string{"for <@7>"},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			b, recorder := newWebhookSendTestBridge(t)
+
+			msg := config.Message{
+				Text: tc.text, Channel: "ID:" + testChannel, Username: "bob",
+				Extra: map[string][]any{"file": {config.FileInfo{Name: "a.png", Data: &data, Comment: tc.comment}}},
+			}
+
+			_, err := b.handleEventWebhook(&msg, testChannel)
+			require.NoError(t, err)
+			assert.Equal(t, tc.contents, recorder.contents)
+		})
+	}
 }
