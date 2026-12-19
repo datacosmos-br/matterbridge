@@ -226,6 +226,7 @@ type Protocol struct {
 	UseInsecureURL         bool       // telegram
 	UseMSC4144             bool       // matrix
 	UserName               string     // IRC
+	UserStorePath          string     // general
 	UseRelayFallback       bool       // IRC, controls whether RelayFallbackNick is used, defaults to true
 	UseRelayMsg            bool       // IRC
 	VerboseJoinPart        bool       // IRC

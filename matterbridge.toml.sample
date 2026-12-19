@@ -1721,6 +1721,14 @@ IgnoreFailureOnStart=false
 #OPTIONAL (default empty)
 LogFile="/var/log/matterbridge.log"
 
+#UserStorePath is a sqlite database holding user relay preferences.
+#When set, users can send !optout (redact their messages), !optoutmedia
+#(redact their attachments) and !optin (relay normally) in a bridged
+#channel; these commands are answered there and not relayed.
+#Matterbridge refuses to start if the database cannot be opened.
+#OPTIONAL (default empty: no command is intercepted)
+#UserStorePath="/var/lib/matterbridge/users.sqlite"
+
 ###################################################################
 #Tengo configuration
 ###################################################################
