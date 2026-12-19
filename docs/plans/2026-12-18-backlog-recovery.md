@@ -34,7 +34,7 @@ Epic `matterbridge-d8u` (backlog recuperado) com 15 filhos. Prioridades:
 Próximo comando exato:
 
 ```
-bd update matterbridge-d8u.17 --claim && bd show matterbridge-d8u.17
+bd update matterbridge-d8u.19 --claim && bd show matterbridge-d8u.19
 ```
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
@@ -45,8 +45,9 @@ adbenitez#2044 com prova de regressão (`e4e47bc7`); `.10` matriz de paridade;
 AI-parity (`6a622bca`); `.13` runbook de deploy do Dify; `.14` chart Helm do
 matterbridge; `.15` harness golden de isolamento por destino + CI por tag ja
 coberto; `.16` reactions entre Discord, Slack e WhatsApp (`240b17a9`, make check
-exit 0).
-Abertos: `.17` edit, `.18` testes por bridge, `.19` triagem Dify.
+exit 0); `.17` protocolo de edit `EventMsgEdit` roteado e consumido por 9 bridges
+(`c513280c`, make check exit 0).
+Abertos: `.19` triagem Dify (P3), `.18` testes por bridge (P4).
 
 ## Notas
 - O DB local do beads estava em schema v62 com `routing.contributor` apontando para
