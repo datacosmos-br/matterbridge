@@ -66,6 +66,7 @@ func TestRejectedAvatarIsNotDownloadedAgain(t *testing.T) {
 
 	// The test bridge has no client: a download would panic.
 	rmsg := config.Message{UserID: "7"}
+
 	assert.NotPanics(t, func() { b.attachAvatar(t.Context(), e, m, &rmsg) })
 	assert.Empty(t, b.Remote, "nothing is sent to the gateway")
 }
