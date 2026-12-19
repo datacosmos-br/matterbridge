@@ -1,9 +1,10 @@
-# Group summaries through Dify
+# Group summaries and triage through Dify
 
 Matterbridge can answer a summary command with a summary of the recent
-conversation of a gateway. It does not run any language model itself: it
-sends the transcript to a [Dify](https://dify.ai) workflow and relays the
-workflow output. Only users linked to a corporate user may request summaries.
+conversation of a gateway, and a triage command with the triage of it. It does
+not run any language model itself: it sends the transcript to a
+[Dify](https://dify.ai) workflow and relays the workflow output. Only users
+linked to a corporate user may request them.
 
 ## Settings
 
@@ -11,11 +12,13 @@ All settings live in the `[general]` section.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `DifyURL` | empty | Base URL of the Dify API (for example `https://dify.example.com`). When empty, summaries are disabled: no command is intercepted and no transcript is kept. |
-| `DifyAPIKey` | none | API key of the Dify workflow application, sent as `Authorization: Bearer <key>`. Required with `DifyURL`. It is never logged. |
+| `DifyURL` | empty | Base URL of the Dify API (for example `https://dify.example.com`). When empty, the commands are disabled: no command is intercepted and no transcript is kept. |
+| `DifyAPIKey` | none | API key of the summary workflow application, sent as `Authorization: Bearer <key>`. Required with `DifyURL`. It is never logged. |
+| `DifyTriageAPIKey` | none | API key of the triage workflow application. When empty, the triage command is not intercepted. It is never logged. |
 | `IdentityStorePath` | none | Path of the sqlite database linking chat users to corporate users. Required with `DifyURL`. |
 | `DifyWorkflowTimeout` | `30` | Seconds to wait for the workflow run. |
 | `DifySummaryCommand` | `!summary` | Message text that requests a summary. |
+| `DifyTriageCommand` | `!triage` | Message text that requests triage. |
 | `DifySummaryMessages` | `50` | Number of recent messages of the gateway sent as transcript. |
 
 Matterbridge refuses to start when `DifyURL` is not an absolute http(s) URL,
@@ -59,10 +62,11 @@ Every gateway keeps the last `DifySummaryMessages` text messages received on
 its sending channels in memory, after opt-out redaction and message
 modifications. The transcript is lost on restart.
 
-## Command
+## Commands
 
-When a user sends exactly `DifySummaryCommand` in a channel of a gateway, the
-command is not relayed and:
+When a user sends exactly `DifySummaryCommand` (summary workflow) or
+`DifyTriageCommand` (triage workflow, when `DifyTriageAPIKey` is set) in a
+channel of a gateway, the command is not relayed and:
 
 - if the bridge does not report user IDs, or the user is not linked, they get
   a reply saying so and Dify is not called;
@@ -89,22 +93,23 @@ The workflow must succeed (`data.status` is `succeeded`) and return a non-empty
 Any other answer, an HTTP error status or a timeout is logged and the user gets
 a short failure reply.
 
-The Dify workflow therefore needs the input variables `channel`, `transcript`
-and `requested_by`, and an output variable `text`.
+Both Dify workflows therefore need the input variables `channel`,
+`transcript` and `requested_by`, and an output variable `text`.
 
 ## Dify-side setup
 
-Matterbridge only calls the summary workflow; knowledge and triage live in
-Dify:
+Matterbridge only calls the configured workflows; knowledge and triage logic
+live in Dify:
 
 - **Jira/Confluence knowledge**: install a custom datasource plugin (Dify 1.9+)
   with a service-account token and index the Jira/Confluence spaces the group
   works with. Matterbridge never holds those credentials; per-user access is
   enforced by the identity link, not by the plugin.
 - **Triage workflow**: group triage (intent, urgency, routing to
-  Mattermost/Slack) is a Dify workflow operated outside matterbridge; the
-  bridge does not invoke it yet. The contract to reuse is the summary one:
-  inputs `channel`, `transcript`, `requested_by`, output `text`.
+  Mattermost/Slack) is a second Dify workflow application, invoked by the
+  triage command with the same contract as the summary one: inputs `channel`,
+  `transcript`, `requested_by`, output `text`. Its API key is
+  `DifyTriageAPIKey`.
 
 ## Deployment
 

@@ -18,6 +18,7 @@ import (
 const (
 	DefaultWorkflowTimeout = 30 * time.Second
 	DefaultSummaryCommand  = "!summary"
+	DefaultTriageCommand   = "!triage"
 	DefaultSummaryMessages = 50
 )
 
@@ -28,8 +29,10 @@ var ErrInvalidSettings = errors.New("invalid Dify settings")
 type Settings struct {
 	URL             *url.URL
 	APIKey          string
+	TriageAPIKey    string
 	WorkflowTimeout time.Duration
 	SummaryCommand  string
+	TriageCommand   string
 	SummaryMessages int
 	IdentityPath    string
 }
@@ -61,8 +64,10 @@ func LoadSettings(general *config.Protocol) (Settings, bool, error) {
 	s := Settings{
 		URL:             u,
 		APIKey:          general.DifyAPIKey,
+		TriageAPIKey:    general.DifyTriageAPIKey,
 		WorkflowTimeout: DefaultWorkflowTimeout,
 		SummaryCommand:  DefaultSummaryCommand,
+		TriageCommand:   DefaultTriageCommand,
 		SummaryMessages: DefaultSummaryMessages,
 		IdentityPath:    general.IdentityStorePath,
 	}
@@ -83,6 +88,10 @@ func LoadSettings(general *config.Protocol) (Settings, bool, error) {
 
 	if general.DifySummaryCommand != "" {
 		s.SummaryCommand = general.DifySummaryCommand
+	}
+
+	if general.DifyTriageCommand != "" {
+		s.TriageCommand = general.DifyTriageCommand
 	}
 
 	return s, true, nil

@@ -25,6 +25,7 @@ const (
 [general]
 DifyURL=%q
 DifyAPIKey=%q
+DifyTriageAPIKey=%q
 IdentityStorePath=%q
 DifySummaryMessages=2
 
@@ -45,10 +46,11 @@ server=""
     account = "irc.freenode"
     channel = "#wimtesting"
 `
-	difyKey      = "app-secret"
-	difyCorpUser = "alice@corp"
-	difyGateway  = "bridge1"
-	ircAccount   = "irc.freenode"
+	difyKey       = "app-secret"
+	difyTriageKey = "app-triage"
+	difyCorpUser  = "alice@corp"
+	difyGateway   = "bridge1"
+	ircAccount    = "irc.freenode"
 )
 
 // difyRun is one workflow run request received by the test Dify server.
@@ -115,12 +117,12 @@ func (s *difyServer) recorded() []difyRun {
 	return append([]difyRun(nil), s.runs...)
 }
 
-func newDifyRouter(t *testing.T, difyURL, identityPath string) (*Router, error) {
+func newDifyRouter(t *testing.T, difyURL, identityPath, triageKey string) (*Router, error) {
 	t.Helper()
 
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	cfg := config.NewConfigFromString(logger, fmt.Appendf(nil, difyConfig, difyURL, difyKey, identityPath))
+	cfg := config.NewConfigFromString(logger, fmt.Appendf(nil, difyConfig, difyURL, difyKey, triageKey, identityPath))
 
 	return NewRouter(logger, cfg, bridgemap.FullMap)
 }
@@ -131,12 +133,12 @@ func linkedDifyRouter(t *testing.T, difyURL string) *Router {
 
 	path := filepath.Join(t.TempDir(), "identities.sqlite")
 
-	r, err := newDifyRouter(t, difyURL, path)
+	r, err := newDifyRouter(t, difyURL, path, difyTriageKey)
 	require.NoError(t, err)
-	require.NotNil(t, r.summary)
-	t.Cleanup(func() { require.NoError(t, r.summary.identities.Close()) })
+	require.NotNil(t, r.dify)
+	t.Cleanup(func() { require.NoError(t, r.dify.identities.Close()) })
 
-	require.NoError(t, r.summary.identities.Link(dify.Link{Account: apiAccount, UserID: optOutUser, CorpUser: difyCorpUser}))
+	require.NoError(t, r.dify.identities.Link(dify.Link{Account: apiAccount, UserID: optOutUser, CorpUser: difyCorpUser}))
 
 	return r
 }
@@ -198,7 +200,7 @@ func TestSummaryRelaysWorkflowOutput(t *testing.T) {
 	// Messages of channels outside the gateway are not recorded.
 	gw.recordTranscript(&config.Message{Text: "elsewhere", Account: ircAccount, Channel: "#other", Username: "bob"})
 
-	require.True(t, r.handleSummaryCommand(gatewayMessage(dify.DefaultSummaryCommand, "42")))
+	require.True(t, r.handleDifyCommand(gatewayMessage(dify.DefaultSummaryCommand, "42")))
 	require.Equal(t, "Alice said hello.", waitReply(t, r))
 
 	runs := srv.recorded()
@@ -224,8 +226,8 @@ func TestSummaryUnlinkedUser(t *testing.T) {
 	msg := gatewayMessage(dify.DefaultSummaryCommand, "1")
 	msg.UserID = "stranger"
 
-	require.True(t, r.handleSummaryCommand(msg))
-	require.Equal(t, []string{summaryNotLinkedMsg}, apiReplies(t, r))
+	require.True(t, r.handleDifyCommand(msg))
+	require.Equal(t, []string{difyNotLinkedMsg}, apiReplies(t, r))
 	require.Empty(t, srv.recorded())
 }
 
@@ -245,8 +247,8 @@ func TestSummaryWorkflowFailures(t *testing.T) {
 			srv := newDifyServer(t, tc.status, tc.body)
 			r := linkedDifyRouter(t, srv.URL)
 
-			require.True(t, r.handleSummaryCommand(gatewayMessage(dify.DefaultSummaryCommand, "7")))
-			require.Equal(t, summaryFailedMsg, waitReply(t, r))
+			require.True(t, r.handleDifyCommand(gatewayMessage(dify.DefaultSummaryCommand, "7")))
+			require.Equal(t, difyFailedMsg, waitReply(t, r))
 			require.Len(t, srv.recorded(), 1)
 		})
 	}
@@ -254,7 +256,7 @@ func TestSummaryWorkflowFailures(t *testing.T) {
 
 func TestSummaryDisabledWithoutDifyURL(t *testing.T) {
 	r := maketestRouter(testconfig)
-	require.Nil(t, r.summary)
+	require.Nil(t, r.dify)
 
 	for _, gw := range r.Gateways {
 		require.Nil(t, gw.transcript)
@@ -264,7 +266,7 @@ func TestSummaryDisabledWithoutDifyURL(t *testing.T) {
 	msg := gatewayMessage(dify.DefaultSummaryCommand, "1")
 	want := *msg
 
-	require.False(t, r.handleSummaryCommand(msg))
+	require.False(t, r.handleDifyCommand(msg))
 	require.Equal(t, want, *msg)
 }
 
@@ -292,4 +294,42 @@ BindAddress="127.0.0.1:0"
 	r, err := NewRouter(logger, cfg, bridgemap.FullMap)
 	require.ErrorContains(t, err, "DifyAPIKey is empty")
 	require.Nil(t, r)
+}
+
+func TestTriageRelaysWorkflowOutput(t *testing.T) {
+	srv := newDifyServer(t, http.StatusOK, `{"data":{"status":"succeeded","outputs":{"text":"Route to #support."}}}`)
+	r := linkedDifyRouter(t, srv.URL)
+	gw := r.Gateways[difyGateway]
+
+	gw.recordTranscript(gatewayMessage("help me", "1"))
+
+	require.True(t, r.handleDifyCommand(gatewayMessage(dify.DefaultTriageCommand, "43")))
+	require.Equal(t, "Route to #support.", waitReply(t, r))
+
+	runs := srv.recorded()
+	require.Len(t, runs, 1)
+	require.Equal(t, "Bearer "+difyTriageKey, runs[0].auth)
+	require.Equal(t, difyGateway+" api 43", runs[0].idempotency)
+	require.Equal(t, difyRunBody{
+		Inputs: map[string]string{
+			"channel":      difyGateway,
+			"transcript":   "alice: help me\n",
+			"requested_by": difyCorpUser,
+		},
+		ResponseMode: "blocking",
+		User:         difyCorpUser,
+	}, runs[0].body)
+}
+
+func TestTriageDisabledWithoutAPIKey(t *testing.T) {
+	srv := newDifyServer(t, http.StatusOK, `{}`)
+
+	path := filepath.Join(t.TempDir(), "identities.sqlite")
+	r, err := newDifyRouter(t, srv.URL, path, "")
+	require.NoError(t, err)
+	require.NotNil(t, r.dify)
+	t.Cleanup(func() { require.NoError(t, r.dify.identities.Close()) })
+
+	require.False(t, r.handleDifyCommand(gatewayMessage(dify.DefaultTriageCommand, "1")))
+	require.Empty(t, srv.recorded())
 }

@@ -35,9 +35,9 @@ type Router struct {
 	// deleteEchoes holds the "<protocol> <ID>" of the messages the gateways
 	// recently sent a delete for (DeleteEchoWindow).
 	deleteEchoes *expirable.LRU[string, struct{}]
-	// summary answers the Dify summary command when DifyURL is set
-	// (nil otherwise: no command is intercepted and nothing is recorded).
-	summary *summarizer
+	// dify answers the Dify commands when DifyURL is set (nil otherwise: no
+	// command is intercepted and nothing is recorded).
+	dify *difyCommands
 
 	logger *logrus.Entry
 }
@@ -68,15 +68,15 @@ func NewRouter(rootLogger *logrus.Logger, cfg config.Config, bridgeMap map[strin
 		return nil, errors.Join(err, r.Close())
 	}
 
-	summary, err := newSummarizer(&cfg.BridgeValues().General)
+	commands, err := newDifyCommands(&cfg.BridgeValues().General)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
 
-	if summary != nil {
-		r.summary = summary
+	if commands != nil {
+		r.dify = commands
 		for _, gw := range r.Gateways {
-			gw.transcript = dify.NewTranscript(summary.settings.SummaryMessages)
+			gw.transcript = dify.NewTranscript(commands.settings.SummaryMessages)
 		}
 	}
 
@@ -102,8 +102,8 @@ func (r *Router) Close() error {
 		}
 	}
 
-	if r.summary != nil {
-		err := r.summary.identities.Close()
+	if r.dify != nil {
+		err := r.dify.identities.Close()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("identity store: %w", err))
 		}
@@ -270,7 +270,7 @@ func (r *Router) routeMessage(msg config.Message) {
 	// Set message protocol based on the account it came from
 	msg.Protocol = r.getBridge(msg.Account).Protocol
 
-	if r.handleUserPreferences(&msg) || r.handleSummaryCommand(&msg) {
+	if r.handleUserPreferences(&msg) || r.handleDifyCommand(&msg) {
 		return
 	}
 

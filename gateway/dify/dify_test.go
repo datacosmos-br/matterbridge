@@ -144,8 +144,8 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 	return &Client{endpoint: srv.URL + workflowRunPath, apiKey: "k", http: srv.Client()}
 }
 
-func testSummaryRequest() SummaryRequest {
-	return SummaryRequest{Channel: "gw", Transcript: "a: b", RequestedBy: "alice", IdempotencyKey: "k1"}
+func testWorkflowRequest() WorkflowRequest {
+	return WorkflowRequest{Channel: "gw", Transcript: "a: b", RequestedBy: "alice", IdempotencyKey: "k1"}
 }
 
 func TestClientSummarizeSuccess(t *testing.T) {
@@ -163,7 +163,7 @@ func TestClientSummarizeSuccess(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	text, err := c.Summarize(context.Background(), testSummaryRequest())
+	text, err := c.Run(context.Background(), testWorkflowRequest())
 	require.NoError(t, err)
 	require.Equal(t, "resumo", text)
 	require.Equal(t, "Bearer k", auth)
@@ -178,7 +178,7 @@ func TestClientSummarizeHTTPError(t *testing.T) {
 		http.Error(w, "boom", http.StatusBadRequest)
 	})
 
-	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	_, err := c.Run(context.Background(), testWorkflowRequest())
 	require.ErrorIs(t, err, ErrWorkflowStatus)
 }
 
@@ -188,7 +188,7 @@ func TestClientSummarizeDecodeError(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	_, err := c.Run(context.Background(), testWorkflowRequest())
 	require.ErrorContains(t, err, "decode workflow response")
 }
 
@@ -198,7 +198,7 @@ func TestClientSummarizeFailedRun(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	_, err := c.Run(context.Background(), testWorkflowRequest())
 	require.ErrorIs(t, err, ErrWorkflowResponse)
 }
 
@@ -208,6 +208,6 @@ func TestClientSummarizeEmptyOutput(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	_, err := c.Summarize(context.Background(), testSummaryRequest())
+	_, err := c.Run(context.Background(), testWorkflowRequest())
 	require.ErrorIs(t, err, ErrWorkflowResponse)
 }

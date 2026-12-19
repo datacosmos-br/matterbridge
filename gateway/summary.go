@@ -12,24 +12,25 @@ import (
 	"github.com/matterbridge-org/matterbridge/gateway/dify"
 )
 
-// Replies to the summary command, see docs/dify.md.
+// Replies to the Dify commands, see docs/dify.md.
 const (
-	summaryNoUserIDMsg  = "Cannot summarize: this bridge does not report user IDs."
-	summaryNoMsgIDMsg   = "Cannot summarize: this bridge does not identify messages."
-	summaryNotLinkedMsg = "Cannot summarize: your account is not linked to a corporate user, contact the moderators."
-	summaryFailedMsg    = "Summary failed, try again later or contact the moderators."
+	difyNoUserIDMsg  = "Cannot run the command: this bridge does not report user IDs."
+	difyNoMsgIDMsg   = "Cannot run the command: this bridge does not identify messages."
+	difyNotLinkedMsg = "Cannot run the command: your account is not linked to a corporate user, contact the moderators."
+	difyFailedMsg    = "The workflow failed, try again later or contact the moderators."
 )
 
-// summarizer answers the summary command through Dify (DifyURL).
-type summarizer struct {
+// difyCommands answers the summary and triage commands through Dify (DifyURL).
+type difyCommands struct {
 	settings   dify.Settings
-	client     *dify.Client
+	summary    *dify.Client
+	triage     *dify.Client // nil when DifyTriageAPIKey is unset
 	identities *dify.IdentityStore
 }
 
-// newSummarizer returns nil when DifyURL is unset, and fails on invalid
+// newDifyCommands returns nil when DifyURL is unset, and fails on invalid
 // Dify settings or an identity store that cannot be opened.
-func newSummarizer(general *config.Protocol) (*summarizer, error) {
+func newDifyCommands(general *config.Protocol) (*difyCommands, error) {
 	settings, enabled, err := dify.LoadSettings(general)
 	if err != nil || !enabled {
 		return nil, err
@@ -40,7 +41,25 @@ func newSummarizer(general *config.Protocol) (*summarizer, error) {
 		return nil, err
 	}
 
-	return &summarizer{settings: settings, client: dify.NewClient(settings), identities: identities}, nil
+	commands := &difyCommands{settings: settings, summary: dify.NewClient(settings), identities: identities}
+	if settings.TriageAPIKey != "" {
+		commands.triage = dify.NewClientWithKey(settings, settings.TriageAPIKey)
+	}
+
+	return commands, nil
+}
+
+// commandClient returns the workflow client of command, or nil when the
+// command is unknown or its workflow is not configured.
+func (c *difyCommands) commandClient(command string) *dify.Client {
+	switch command {
+	case c.settings.SummaryCommand:
+		return c.summary
+	case c.settings.TriageCommand:
+		return c.triage
+	default:
+		return nil
+	}
 }
 
 // isSource reports whether msg was received on a sending channel of gw.
@@ -63,10 +82,15 @@ func (gw *Gateway) recordTranscript(msg *config.Message) {
 	gw.transcript.Add(dify.Line{Username: msg.Username, Text: msg.Text})
 }
 
-// handleSummaryCommand answers the summary command. It returns true when msg
-// was the command, which is then not relayed.
-func (r *Router) handleSummaryCommand(msg *config.Message) bool {
-	if r.summary == nil || msg.Event != "" || strings.TrimSpace(msg.Text) != r.summary.settings.SummaryCommand {
+// handleDifyCommand answers the Dify commands. It returns true when msg was a
+// command, which is then not relayed.
+func (r *Router) handleDifyCommand(msg *config.Message) bool {
+	if r.dify == nil || msg.Event != "" {
+		return false
+	}
+
+	client := r.dify.commandClient(strings.TrimSpace(msg.Text))
+	if client == nil {
 		return false
 	}
 
@@ -83,49 +107,49 @@ func (r *Router) handleSummaryCommand(msg *config.Message) bool {
 	}
 
 	if msg.UserID == "" {
-		r.replyCmd(msg, summaryNoUserIDMsg)
+		r.replyCmd(msg, difyNoUserIDMsg)
 		return true
 	}
 
 	key, ok := idempotencyKey(msg)
 	if !ok {
-		r.replyCmd(msg, summaryNoMsgIDMsg)
+		r.replyCmd(msg, difyNoMsgIDMsg)
 		return true
 	}
 
-	corpUser, linked, err := r.summary.identities.Resolve(msg.Account, msg.UserID)
+	corpUser, linked, err := r.dify.identities.Resolve(msg.Account, msg.UserID)
 	if err != nil {
-		r.logger.Errorf("Summary requested by %s on %s: %s", msg.UserID, msg.Account, err)
-		r.replyCmd(msg, summaryFailedMsg)
+		r.logger.Errorf("Dify command requested by %s on %s: %s", msg.UserID, msg.Account, err)
+		r.replyCmd(msg, difyFailedMsg)
 
 		return true
 	}
 
 	if !linked {
-		r.replyCmd(msg, summaryNotLinkedMsg)
+		r.replyCmd(msg, difyNotLinkedMsg)
 		return true
 	}
 
 	for _, gw := range gateways {
-		req := dify.SummaryRequest{
+		req := dify.WorkflowRequest{
 			Channel:        gw.Name,
 			Transcript:     dify.Format(gw.transcript.Lines()),
 			RequestedBy:    corpUser,
 			IdempotencyKey: gw.Name + " " + key,
 		}
 
-		go r.summarize(*msg, req)
+		go r.runWorkflow(*msg, req, client)
 	}
 
 	return true
 }
 
-// summarize runs the workflow and answers the requesting message with its output.
-func (r *Router) summarize(msg config.Message, req dify.SummaryRequest) {
-	text, err := r.summary.client.Summarize(context.Background(), req)
+// runWorkflow runs the workflow and answers the requesting message with its output.
+func (r *Router) runWorkflow(msg config.Message, req dify.WorkflowRequest, client *dify.Client) {
+	text, err := client.Run(context.Background(), req)
 	if err != nil {
-		r.logger.Errorf("Summary of %s requested by %s failed: %s", req.Channel, req.RequestedBy, err)
-		r.replyCmd(&msg, summaryFailedMsg)
+		r.logger.Errorf("Dify workflow of %s requested by %s failed: %s", req.Channel, req.RequestedBy, err)
+		r.replyCmd(&msg, difyFailedMsg)
 
 		return
 	}
