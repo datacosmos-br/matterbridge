@@ -8,11 +8,19 @@ import (
 	"testing"
 
 	"github.com/SevereCloud/vksdk/v2/api"
+	"github.com/SevereCloud/vksdk/v2/object"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 )
+
+func TestReplyParentID(t *testing.T) {
+	require.Empty(t, replyParentID(object.MessagesMessage{}))
+
+	msg := object.MessagesMessage{ReplyMessage: &object.MessagesMessage{ConversationMessageID: 7}}
+	require.Equal(t, "7", replyParentID(msg))
+}
 
 func TestSendDelete(t *testing.T) {
 	var (

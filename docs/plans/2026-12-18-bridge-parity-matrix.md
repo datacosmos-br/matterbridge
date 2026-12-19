@@ -21,7 +21,7 @@ implemented somewhere in the bridge, not that every path works.
 
 | Bridge | Reply | File | Delete | Threads | Captions | Reactions | Tests |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| api | – | ✓ | ✓ | – | – | – | – |
+| api | ✓ | ✓ | ✓ | – | – | – | – |
 | discord | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
 | fluxer | ✓ | ✓ | ✓ | ✓ | – | – | – |
 | irc | – | ✓ | ✓ | ✓ | ✓ | – | ✓ |
@@ -30,13 +30,13 @@ implemented somewhere in the bridge, not that every path works.
 | mattermost | ✓ | ✓ | ✓ | ✓ | – | ✓ | – |
 | msteams | ✓ | ✓ | – | ✓ | – | – | ✓ |
 | mumble | – | ✓ | – | – | – | – | ✓ |
-| nctalk | – | ✓ | ✓ | – | – | – | – |
+| nctalk | ✓ | ✓ | ✓ | – | – | – | ✓ |
 | rocketchat | – | ✓ | ✓ | – | – | – | – |
 | slack | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
 | sshchat | – | ✓ | ✓ | – | – | – | – |
 | stoat | – | ✓ | ✓ | – | – | – | – |
 | telegram | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
-| vk | – | ✓ | ✓ | – | – | – | ✓ |
+| vk | ✓ | ✓ | ✓ | – | – | – | ✓ |
 | whatsappmulti | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ |
 | xmpp | – | ✓ | ✓ | ✓ | ✓ | – | – |
 | zulip | – | ✓ | ✓ | – | – | – | – |
@@ -49,10 +49,12 @@ implemented somewhere in the bridge, not that every path works.
   `bridgemap.ReactionSupport` (discord, slack, whatsappmulti, mattermost on the
   receive side). Reaction removals are not relayed. Upstream PR #189
   (Reactions) is still open and only covers XMPP.
-- **Test coverage**: 5 of 19 bridges have unit tests (discord, irc, matrix,
-  slack, whatsappmulti).
-- **Reply without `ParentID`**: api, irc, mumble, nctalk, rocketchat, sshchat,
-  stoat, vk, xmpp, zulip.
+- **Test coverage**: 9 of 19 bridges have unit tests (discord, irc, matrix,
+  msteams, mumble, nctalk, slack, vk, whatsappmulti).
+- **Reply**: api passes the JSON field through; nctalk and vk read/write native
+  parents. irc, mumble, sshchat and zulip have no per-message reply (zulip
+  threads by topic); the current stoat (lightning), rocketchat and xmpp
+  (go-xmpp) SDKs do not expose one.
 - **File**: msteams uploads to the channel files folder and references the
   item; live Graph proof needs Teams credentials.
 - **Delete**: vk deletes conversation message IDs; mumble has no message

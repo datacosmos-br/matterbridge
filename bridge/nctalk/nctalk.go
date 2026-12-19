@@ -158,7 +158,7 @@ func (b *Btalk) getRoom(token string) *Broom {
 }
 
 func (b *Btalk) sendText(r *Broom, msg *config.Message, text string) (*ocs.TalkRoomMessageData, error) {
-	messageToSend := &room.Message{Message: msg.Username + text}
+	messageToSend := &room.Message{Message: msg.Username + text, ReplyTo: replyTo(msg.ParentID)}
 
 	if b.GetBool("SeparateDisplayName") {
 		messageToSend.Message = text
@@ -166,6 +166,17 @@ func (b *Btalk) sendText(r *Broom, msg *config.Message, text string) (*ocs.TalkR
 	}
 
 	return r.room.SendComplexMessage(messageToSend)
+}
+
+// replyTo returns the Talk message ID a reply targets, or 0 (no reply) when
+// parentID is empty or not a Talk message ID.
+func replyTo(parentID string) int {
+	id, err := strconv.Atoi(parentID)
+	if err != nil {
+		return 0
+	}
+
+	return id
 }
 
 func (b *Btalk) handleFiles(mmsg *config.Message, message *ocs.TalkRoomMessageData) error {
@@ -226,6 +237,11 @@ func (b *Btalk) handleSendingMessage(msg *ocs.TalkRoomMessageData, r *Broom) {
 	// the ID is not blank
 	if msg.ID != 0 {
 		remoteMessage.ID = strconv.Itoa(msg.ID)
+	}
+
+	// A reply carries the message it answers as its parent.
+	if msg.Parent != nil && msg.Parent.ID != 0 {
+		remoteMessage.ParentID = strconv.Itoa(msg.Parent.ID)
 	}
 
 	// Handle Files
