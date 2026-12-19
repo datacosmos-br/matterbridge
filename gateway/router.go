@@ -169,7 +169,15 @@ func (r *Router) handleReceive() {
 				// This is necessary as msgIDs will change if a bridge returns
 				// a different ID in response to edits.
 				if !exists {
-					gw.Messages.Add(msg.Protocol+" "+msg.ID, msgIDs)
+					gw.Messages.Add(msg.Protocol+" "+msg.ID, &RelayedMsg{
+						Source: &BrMsgID{
+							Protocol:  msg.Protocol,
+							DestName:  r.getBridge(msg.Account).Name,
+							ChannelID: getChannelID(&msg),
+							ID:        msg.Protocol + " " + msg.ID,
+						},
+						Copies: msgIDs,
+					})
 				}
 			}
 		}

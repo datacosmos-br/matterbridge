@@ -29,15 +29,33 @@ type Gateway struct {
 	ChannelOptions map[string]config.ChannelOptions
 	Message        chan config.Message
 	Name           string
-	Messages       *lru.Cache[string, []*BrMsgID]
+	Messages       *lru.Cache[string, *RelayedMsg]
 
 	logger *logrus.Entry
 }
 
+// BrMsgID identifies a message on one channel of one bridge.
+//
+// It only holds plain values, so that it can be serialized.
 type BrMsgID struct {
-	br        *bridge.Bridge
-	ID        string
-	ChannelID string
+	Protocol  string `json:"protocol"`  // protocol of the bridge
+	DestName  string `json:"destName"`  // name of the bridge
+	ChannelID string `json:"channelId"` // channel ID on the bridge
+	ID        string `json:"id"`        // "<protocol> <message ID>" on the bridge
+}
+
+// RelayedMsg is a message received by the gateway (Source) and the copies
+// relayed to the other bridges.
+type RelayedMsg struct {
+	Source *BrMsgID   `json:"source"`
+	Copies []*BrMsgID `json:"copies"`
+}
+
+// matches reports whether id is on channel of dest.
+func (id *BrMsgID) matches(dest *bridge.Bridge, channel *config.ChannelInfo) bool {
+	// check protocol, bridge name and channelname
+	// for people that reuse the same bridge multiple times. see #342
+	return dest.Protocol == id.Protocol && dest.Name == id.DestName && channel.ID == id.ChannelID
 }
 
 const apiProtocol = "api"
@@ -104,8 +122,8 @@ func (gw *Gateway) FindCanonicalMsgID(protocol string, mID string) string {
 
 	// If not keyed, iterate through cache for downstream, and infer upstream.
 	for _, mid := range gw.Messages.Keys() {
-		ids, _ := gw.Messages.Peek(mid)
-		for _, downstreamMsgObj := range ids {
+		relayed, _ := gw.Messages.Peek(mid)
+		for _, downstreamMsgObj := range relayed.Copies {
 			if ID == downstreamMsgObj.ID {
 				return mid
 			}
@@ -119,7 +137,7 @@ func (gw *Gateway) FindCanonicalMsgID(protocol string, mID string) string {
 func New(rootLogger *logrus.Logger, cfg *config.Gateway, r *Router) *Gateway {
 	logger := rootLogger.WithFields(logrus.Fields{"prefix": "gateway"})
 
-	cache, _ := lru.New[string, []*BrMsgID](5000)
+	cache, _ := lru.New[string, *RelayedMsg](5000)
 	gw := &Gateway{
 		Channels: make(map[string]*config.ChannelInfo),
 		Message:  r.Message,
@@ -171,7 +189,14 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		break
 	default:
 		debugSendMessage = fmt.Sprintf("=> Sending %#v from %s (%s) to %s (%s)", msg, msg.Account, rmsg.Channel, dest.Account, channel.Name)
-		msg.ID = gw.getDestMsgID(rmsg.Protocol+" "+rmsg.ID, dest, channel)
+
+		id, send := gw.targetMsgID(rmsg, dest, channel)
+		if !send {
+			gw.logger.Debugf("=> Not sending %s of %s %s to %s (%s): no copy there", rmsg.Event, rmsg.Protocol, rmsg.ID, dest.Account, channel.Name)
+			return "", nil
+		}
+
+		msg.ID = id
 	}
 
 	if dest.Protocol == apiProtocol {
@@ -380,16 +405,40 @@ func (gw *Gateway) getDestChannel(msg *config.Message, dest bridge.Bridge) []con
 }
 
 func (gw *Gateway) getDestMsgID(msgID string, dest *bridge.Bridge, channel *config.ChannelInfo) string {
-	if IDs, ok := gw.Messages.Get(msgID); ok {
-		for _, id := range IDs {
-			// check protocol, bridge name and channelname
-			// for people that reuse the same bridge multiple times. see #342
-			if dest.Protocol == id.br.Protocol && dest.Name == id.br.Name && channel.ID == id.ChannelID {
+	if relayed, ok := gw.Messages.Get(msgID); ok {
+		for _, id := range relayed.Copies {
+			if id.matches(dest, channel) {
 				return strings.Replace(id.ID, dest.Protocol+" ", "", 1)
 			}
 		}
 	}
 	return ""
+}
+
+// targetMsgID returns the ID on channel of dest of the message rmsg refers to
+// ("" for a new message), and whether rmsg is sent there at all.
+//
+// A delete of a relayed copy targets the source message and the other copies;
+// a destination without one is skipped. Any other event, and a delete of the
+// source message, keeps the lookup by the ID of rmsg.
+func (gw *Gateway) targetMsgID(rmsg *config.Message, dest *bridge.Bridge, channel *config.ChannelInfo) (string, bool) {
+	own := rmsg.Protocol + " " + rmsg.ID
+	if rmsg.Event != config.EventMsgDelete || rmsg.ID == "" {
+		return gw.getDestMsgID(own, dest, channel), true
+	}
+
+	canonical := gw.FindCanonicalMsgID(rmsg.Protocol, rmsg.ID)
+	if canonical == "" || canonical == own {
+		return gw.getDestMsgID(own, dest, channel), true
+	}
+
+	if relayed, ok := gw.Messages.Peek(canonical); ok && relayed.Source != nil && relayed.Source.matches(dest, channel) {
+		return strings.Replace(relayed.Source.ID, dest.Protocol+" ", "", 1), true
+	}
+
+	id := gw.getDestMsgID(canonical, dest, channel)
+
+	return id, id != ""
 }
 
 // ignoreTextEmpty returns true if we need to ignore a message with an empty text.
