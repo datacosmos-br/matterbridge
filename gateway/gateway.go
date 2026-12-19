@@ -30,7 +30,6 @@ type Gateway struct {
 	Name           string
 	messages       messageMap
 
-
 	logger *logrus.Entry
 }
 

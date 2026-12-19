@@ -1655,6 +1655,23 @@ Label=""
 #See [general] config section for default options
 RemoteNickFormat="{NICK}"
 
+###################################################################
+#Webhook (outbound only), see docs/protocols/webhook
+###################################################################
+#[webhook.hub]
+#Endpoint receiving every message of the gateways this account is in.
+#REQUIRED
+#URL="https://hooks.example.com/matterbridge"
+
+#Standard Webhooks signing secret (whsec_<base64>); prefer the environment
+#variable MATTERBRIDGE_WEBHOOK_HUB_SECRET.
+#OPTIONAL (default empty: unsigned deliveries)
+#Secret=""
+
+#Seconds before one delivery is abandoned.
+#OPTIONAL (default 10)
+#Timeout=10
+
 
 
 ###################################################################

@@ -35,6 +35,9 @@
 
 ## New Features
 
+- webhook
+  - new outbound `webhook` bridge: POSTs every gateway message as JSON to a URL, signed per
+    [Standard Webhooks](https://www.standardwebhooks.com/) when `Secret` is set
 - api
   - messages posted to `/api/message` or the websocket get an `id`; posting the same `id` again
     edits the relayed copies, and posting it with `"event":"msg_delete"` deletes them
