@@ -1,6 +1,7 @@
 # Exclude matterbridge binary
 /matterbridge
 /matterbridge.exe
+/matterbridge-hub
 
 # Exclude configuration file
 matterbridge.toml

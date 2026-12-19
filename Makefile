@@ -7,7 +7,7 @@
 GO_BUILD_TAGS := goolm
 BINARY        := matterbridge
 
-.PHONY: fmt lint test build check
+.PHONY: fmt lint test build check hub
 
 # CI: go fmt ./...; git status && git diff --exit-code
 fmt:
@@ -31,3 +31,7 @@ build:
 		-o $(BINARY)
 
 check: fmt lint test build
+
+# Fork-only: test and build the MCP sidecar (separate module, contrib/matterbridge-hub).
+hub:
+	cd contrib/matterbridge-hub && go test ./... && go build -o ../../matterbridge-hub .
