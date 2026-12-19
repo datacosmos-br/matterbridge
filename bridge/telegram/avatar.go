@@ -14,10 +14,30 @@ import (
 type avatarCache struct {
 	mu  sync.Mutex
 	sha map[string]string
+	// rejected maps senders' IDs to the photo that was over the download limits, so it
+	// isn't downloaded again with every message until the sender changes it.
+	rejected map[string]int64
 }
 
 func newAvatarCache() *avatarCache {
-	return &avatarCache{mu: sync.Mutex{}, sha: make(map[string]string)}
+	return &avatarCache{mu: sync.Mutex{}, sha: make(map[string]string), rejected: make(map[string]int64)}
+}
+
+// isRejected reports whether this photo of the sender was already refused.
+func (c *avatarCache) isRejected(userID string, photoID int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	rejected, ok := c.rejected[userID]
+
+	return ok && rejected == photoID
+}
+
+func (c *avatarCache) reject(userID string, photoID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.rejected[userID] = photoID
 }
 
 // attachAvatar gives a message its sender's avatar on the media server, as the Bot API
@@ -37,7 +57,7 @@ func (b *Btelegram) attachAvatar(ctx context.Context, e tg.Entities, m *tg.Messa
 	}
 
 	location, ok := avatarLocation(e, m)
-	if !ok {
+	if !ok || b.avatars.isRejected(rmsg.UserID, location.PhotoID) {
 		return
 	}
 
@@ -61,6 +81,7 @@ func (b *Btelegram) attachAvatar(ctx context.Context, e tg.Entities, m *tg.Messa
 	err = helper.HandleDownloadSize(b.Log, &avatar, name, int64(len(data)), b.General)
 	if err != nil {
 		b.Log.Errorf("Not bridging the avatar of %s: %s", rmsg.UserID, err)
+		b.avatars.reject(rmsg.UserID, location.PhotoID)
 
 		return
 	}
@@ -72,7 +93,7 @@ func (b *Btelegram) attachAvatar(ctx context.Context, e tg.Entities, m *tg.Messa
 
 // avatarLocation returns the small profile photo of a message's sender: a user, or a chat
 // posting as itself.
-func avatarLocation(e tg.Entities, m *tg.Message) (tg.InputFileLocationClass, bool) {
+func avatarLocation(e tg.Entities, m *tg.Message) (*tg.InputPeerPhotoFileLocation, bool) {
 	from, ok := m.GetFromID()
 	if !ok {
 		from = m.PeerID

@@ -52,3 +52,20 @@ func TestAvatarCache(t *testing.T) {
 	b.attachAvatar(t.Context(), testEntities(), testMessage(&tg.PeerChat{ChatID: testChatID}, nil, ""), &rmsg)
 	assert.Empty(t, rmsg.Avatar, "without MediaDownloadPath there are no avatars")
 }
+
+func TestRejectedAvatarIsNotDownloadedAgain(t *testing.T) {
+	b := newTestBridge("")
+	b.General = &config.Protocol{MediaServerDownload: "https://media.example", MediaDownloadPath: "/srv/media"}
+
+	e := testEntities()
+	e.Users[testUserID].Photo = &tg.UserProfilePhoto{PhotoID: 11}
+	m := testMessage(&tg.PeerChat{ChatID: testChatID}, &tg.PeerUser{UserID: testUserID}, "hi")
+
+	b.avatars.reject("7", 11)
+	assert.False(t, b.avatars.isRejected("7", 12), "a new photo is tried again")
+
+	// The test bridge has no client: a download would panic.
+	rmsg := config.Message{UserID: "7"}
+	assert.NotPanics(t, func() { b.attachAvatar(t.Context(), e, m, &rmsg) })
+	assert.Empty(t, b.Remote, "nothing is sent to the gateway")
+}
