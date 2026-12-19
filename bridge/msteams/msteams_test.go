@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/matterbridge-org/matterbridge/bridge"
+	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 )
@@ -13,7 +14,11 @@ func newTestBridge() *Bmsteams {
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
 
-	return &Bmsteams{Config: &bridge.Config{Bridge: &bridge.Bridge{Log: logrus.NewEntry(logger)}}}
+	return &Bmsteams{Config: &bridge.Config{Bridge: &bridge.Bridge{
+		Account: "msteams.corp",
+		Log:     logrus.NewEntry(logger),
+		Config:  config.NewConfigFromString(logger, []byte("[msteams.corp]\nTeamID=\"team1\"\n")),
+	}}}
 }
 
 func TestConvertToMD(t *testing.T) {

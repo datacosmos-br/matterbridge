@@ -28,7 +28,7 @@ implemented somewhere in the bridge, not that every path works.
 | mastodon | ✓ | ✓ | ✓ | – | – | – | – |
 | matrix | ✓ | ✓ | ✓ | – | ✓ | – | ✓ |
 | mattermost | ✓ | ✓ | ✓ | ✓ | – | ✓ | – |
-| msteams | ✓ | – | – | ✓ | – | – | ✓ |
+| msteams | ✓ | ✓ | – | ✓ | – | – | ✓ |
 | mumble | – | ✓ | – | – | – | – | – |
 | nctalk | – | ✓ | ✓ | – | – | – | – |
 | rocketchat | – | ✓ | ✓ | – | – | – | – |
@@ -53,7 +53,8 @@ implemented somewhere in the bridge, not that every path works.
   slack, whatsappmulti).
 - **Reply without `ParentID`**: api, irc, mumble, nctalk, rocketchat, sshchat,
   stoat, vk, xmpp, zulip.
-- **File**: msteams does not handle file uploads.
+- **File**: msteams uploads to the channel files folder and references the
+  item; live Graph proof needs Teams credentials.
 - **Delete**: mumble and vk do not handle delete events.
 
 Maintenance priority per the plan: Discord, Slack, WhatsApp, Teams, Meet.
