@@ -31,6 +31,14 @@ matterbridge.toml
 .codex/
 .cursor/
 .agents/
+.opencode/
 
 # Beads / Dolt files (added by bd init)
 *.db
+
+# Gas City: keep the beads team config; Dolt data and runtime state stay local.
+!.beads/
+.beads/*
+!.beads/config.yaml
+!.beads/metadata.json
+!.beads/identity.toml
