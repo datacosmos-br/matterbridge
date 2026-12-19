@@ -150,6 +150,6 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-go 1.26.10
+go 1.26.12
 
 exclude github.com/mattn/go-sqlite3 v2.0.3+incompatible
