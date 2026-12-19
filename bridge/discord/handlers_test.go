@@ -1,8 +1,10 @@
 package bdiscord
 
 import (
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/matterbridge-org/matterbridge/bridge"
@@ -12,31 +14,77 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	testChannelID = "chan1"
+	testAuthor    = "alice"
+	testUserID    = "u1"
+)
+
+func TestMessageUpdateRelaysEditEvent(t *testing.T) {
+	logger := logrus.New()
+	logger.SetOutput(io.Discard)
+
+	b := &Bdiscord{
+		Config: &bridge.Config{
+			Bridge: &bridge.Bridge{
+				Log:    logrus.NewEntry(logger),
+				Config: config.NewConfigFromString(logger, []byte("[general]\n")),
+			},
+			Remote: make(chan config.Message, 1),
+		},
+		channelInfoMap: map[string]*config.ChannelInfo{testChannelID: {Name: "ID:" + testChannelID}},
+		guildID:        "guild1",
+		nick:           "bot",
+		c:              &discordgo.Session{},
+		userMemberMap: map[string]*discordgo.Member{
+			testUserID: {User: &discordgo.User{ID: testUserID, Username: testAuthor, Avatar: "a1"}},
+		},
+	}
+
+	edited := time.Now()
+	b.messageUpdate(&discordgo.Session{}, &discordgo.MessageUpdate{
+		Message: &discordgo.Message{
+			ID:              "msg1",
+			GuildID:         "guild1",
+			ChannelID:       testChannelID,
+			Content:         "hello edited",
+			EditedTimestamp: &edited,
+			Author:          &discordgo.User{ID: testUserID, Username: testAuthor, Avatar: "a1"},
+		},
+	})
+
+	rmsg := <-b.Remote
+	assert.Equal(t, config.EventMsgEdit, rmsg.Event)
+	assert.Equal(t, "msg1", rmsg.ID)
+	assert.Equal(t, "hello edited", rmsg.Text)
+	assert.Empty(t, rmsg.ParentID)
+}
+
 func TestReactionMessage(t *testing.T) {
 	b := &Bdiscord{
 		Config: &bridge.Config{Bridge: &bridge.Bridge{Log: logrus.NewEntry(logrus.New())}},
 		channelInfoMap: map[string]*config.ChannelInfo{
-			"chan1": {Name: "ID:chan1"},
+			testChannelID: {Name: "ID:" + testChannelID},
 		},
 	}
 
 	m := &discordgo.MessageReactionAdd{
 		MessageReaction: &discordgo.MessageReaction{
 			MessageID: "msg1",
-			ChannelID: "chan1",
-			UserID:    "u1",
+			ChannelID: testChannelID,
+			UserID:    testUserID,
 			Emoji:     discordgo.Emoji{Name: "👍"},
 		},
-		Member: &discordgo.Member{User: &discordgo.User{ID: "u1", Username: "alice"}},
+		Member: &discordgo.Member{User: &discordgo.User{ID: testUserID, Username: testAuthor}},
 	}
 
 	rmsg := b.reactionMessage(m)
 	require.NotNil(t, rmsg)
 	assert.Equal(t, config.EventReaction, rmsg.Event)
-	assert.Equal(t, "ID:chan1", rmsg.Channel)
+	assert.Equal(t, "ID:"+testChannelID, rmsg.Channel)
 	assert.Equal(t, "msg1", rmsg.ParentID)
 	assert.Equal(t, []string{"👍"}, rmsg.Reactions)
-	assert.Equal(t, "alice", rmsg.Username)
+	assert.Equal(t, testAuthor, rmsg.Username)
 	assert.Empty(t, rmsg.ID)
 
 	// An unknown channel has nowhere to be relayed.

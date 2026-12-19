@@ -165,6 +165,13 @@ func (gw *Gateway) skipDest(rmsg *config.Message, dest *bridge.Bridge) bool {
 		}
 	}
 
+	// Edits are only relayed to bridges that can replace a message's text.
+	if rmsg.Event == config.EventMsgEdit {
+		if _, ok := bridgemap.EditSupport[dest.Protocol]; !ok {
+			return true
+		}
+	}
+
 	// if we have an attached file, or other info
 	if rmsg.Extra != nil && len(rmsg.Extra[config.EventFileFailureSize]) != 0 && rmsg.Text == "" {
 		return true

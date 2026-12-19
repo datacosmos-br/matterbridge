@@ -8,4 +8,5 @@ import (
 
 func init() {
 	FullMap["zulip"] = bzulip.New
+	EditSupport["zulip"] = struct{}{}
 }
