@@ -9,4 +9,5 @@ import (
 func init() {
 	FullMap["whatsapp"] = bwhatsapp.New
 	ReactionSupport["whatsapp"] = struct{}{}
+	EditSupport["whatsapp"] = struct{}{}
 }

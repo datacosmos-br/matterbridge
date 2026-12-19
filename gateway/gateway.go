@@ -249,6 +249,13 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		return "", nil
 	}
 
+	// An edit without its target message cannot be applied on the other side,
+	// and must never fall back to sending the new text as a message.
+	if msg.Event == config.EventMsgEdit && msg.ID == "" {
+		gw.logger.Debugf("=> Not sending edit of %s %s to %s (%s): edited message not found", rmsg.Protocol, rmsg.ID, dest.Account, channel.Name)
+		return "", nil
+	}
+
 	drop, err := gw.modifyOutMessageTengo(rmsg, &msg, dest)
 	if err != nil {
 		gw.logger.Errorf("modifySendMessageTengo: %s", err)

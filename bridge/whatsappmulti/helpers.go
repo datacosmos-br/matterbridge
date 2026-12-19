@@ -266,6 +266,27 @@ func (b *Bwhatsapp) sendReaction(chat types.JID, msg config.Message) (string, er
 	return "", nil
 }
 
+// editMessage replaces the text of the message msg.ID points to. An edit has
+// no message ID of its own, so it returns "".
+func (b *Bwhatsapp) editMessage(chat types.JID, msg config.Message) (string, error) {
+	// A message sent before the bridge started has no ID in the cache.
+	replyInfo, _ := b.parseMessageID(msg.ID)
+	if replyInfo.MessageID == "" {
+		return "", nil
+	}
+
+	text := msg.Text
+	content := &waE2E.Message{Conversation: &text}
+	message := b.wc.BuildEdit(chat, replyInfo.MessageID, content)
+
+	_, err := b.wc.SendMessage(context.Background(), chat, message, whatsmeow.SendRequestExtra{ID: b.wc.GenerateMessageID()})
+	if err != nil {
+		return "", err
+	}
+
+	return "", nil
+}
+
 func (b *Bwhatsapp) parseMessageID(id string) (*Replyable, error) {
 	// No message ID in case action is executed on a message sent before the bridge was started
 	// and then the bridge cache doesn't have this message ID mapped

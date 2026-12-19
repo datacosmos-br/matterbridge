@@ -370,6 +370,12 @@ func (b *Bwhatsapp) Send(msg config.Message) (string, error) {
 		return b.sendReaction(groupJID, msg)
 	}
 
+	// Edit message: replace the text of an existing message instead of
+	// posting the new text as a message of its own.
+	if msg.Event == config.EventMsgEdit {
+		return b.editMessage(groupJID, msg)
+	}
+
 	extendedMsgID, _ := b.parseMessageID(msg.ID)
 	msg.ID = extendedMsgID.MessageID
 

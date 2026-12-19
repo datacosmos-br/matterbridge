@@ -281,6 +281,12 @@ func (b *Bdiscord) Send(msg config.Message) (string, error) {
 		return "", b.sendReaction(channelID, msg.ParentID, msg.Reactions)
 	}
 
+	// Edit: replace the text of the relayed message in msg.ID, never send the
+	// new text as a message of its own.
+	if msg.Event == config.EventMsgEdit && msg.ID == "" {
+		return "", nil
+	}
+
 	// Make a action /me of the message
 	if msg.Event == config.EventUserAction {
 		msg.Text = "_" + msg.Text + "_"
