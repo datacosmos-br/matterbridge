@@ -50,14 +50,58 @@ func (b *Bmatrix) handleReactionEvent(ctx context.Context, ev *event.Event) {
 }
 
 // handleReactionRedaction bridges the redaction of a reaction as its removal. It returns
-// false when the redacted event isn't a reaction received since the bridge started.
-func (b *Bmatrix) handleReactionRedaction(ev *event.Event) bool {
+// false when the redaction must be bridged as the deletion of a message.
+func (b *Bmatrix) handleReactionRedaction(ctx context.Context, ev *event.Event, channel string) bool {
 	r, ok := b.reactionsIn.Get(ev.Redacts)
-	if !ok {
+	if ok {
+		b.reactionsIn.Remove(ev.Redacts)
+
+		b.Remote <- b.reactionMessage(config.EventReactionRemove, r)
+
+		return true
+	}
+
+	// The reaction may predate the bridge or have left the cache: ask the homeserver what
+	// was redacted.
+	var redacted *event.Event
+
+	err := b.retry(func() error {
+		var err error
+
+		redacted, err = b.mc.GetEvent(ctx, ev.RoomID, ev.Redacts)
+
+		return err
+	})
+	if err != nil {
+		// An unidentified event stays a message deletion, so that deletes are never lost.
+		b.Log.Debugf("Can't fetch redacted event %s: %s", ev.Redacts, err)
 		return false
 	}
 
-	b.reactionsIn.Remove(ev.Redacts)
+	// Encrypted events stay message deletions: their content can't be read any more.
+	if redacted.Type.Type != event.EventReaction.Type {
+		return false
+	}
+
+	if redacted.Sender == b.UserID {
+		return true
+	}
+
+	err = redacted.Content.ParseRaw(event.EventReaction)
+	if err != nil {
+		b.Log.Debugf("Can't parse redacted reaction %s: %s", ev.Redacts, err)
+		return true
+	}
+
+	content := redacted.Content.AsReaction()
+
+	target, key := content.RelatesTo.GetAnnotationID(), content.RelatesTo.GetAnnotationKey()
+	if target == "" || key == "" {
+		b.Log.Debugf("Can't remove reaction %s: the homeserver already stripped its content", ev.Redacts)
+		return true
+	}
+
+	r = receivedReaction{target: target, key: key, sender: redacted.Sender, channel: channel}
 
 	b.Remote <- b.reactionMessage(config.EventReactionRemove, r)
 

@@ -3,12 +3,17 @@ package bmatrix
 import (
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	mautrix "maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -37,6 +42,49 @@ func newReactionTestBridge() (*Bmatrix, chan config.Message) {
 	b.RoomMap[testRoom] = "general"
 
 	return b, cfg.Remote
+}
+
+// redactedEvents are the events the stub homeserver serves, by event ID, as JSON.
+var redactedEvents = map[string]string{
+	"$reaction": `{"type":"m.reaction","sender":"@ann:example.org","event_id":"$reaction",` +
+		`"content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$message","key":"👍"}}}`,
+	"$stripped": `{"type":"m.reaction","sender":"@ann:example.org","event_id":"$stripped","content":{}}`,
+	"$ours": `{"type":"m.reaction","sender":"@bot:example.org","event_id":"$ours",` +
+		`"content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$message","key":"👍"}}}`,
+	"$text": `{"type":"m.room.message","sender":"@ann:example.org","event_id":"$text","content":{}}`,
+	"$encrypted": `{"type":"m.room.encrypted","sender":"@ann:example.org","event_id":"$encrypted","content":{}}`,
+}
+
+// newStubHomeserver serves redactedEvents and answers M_NOT_FOUND for any other request.
+func newStubHomeserver(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, eventID, ok := strings.Cut(r.URL.Path, "/event/")
+		if body, found := redactedEvents[eventID]; ok && found {
+			_, _ = io.WriteString(w, body)
+			return
+		}
+
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"errcode":"M_NOT_FOUND","error":"not found"}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+func newReactionTestBridgeWithServer(t *testing.T) (*Bmatrix, chan config.Message) {
+	t.Helper()
+
+	b, remote := newReactionTestBridge()
+
+	mc, err := mautrix.NewClient(newStubHomeserver(t).URL, testBot, "token")
+	require.NoError(t, err)
+
+	b.mc = mc
+
+	return b, remote
 }
 
 func newReactionEvent(sender id.UserID, reactionID id.EventID) *event.Event {
@@ -80,7 +128,7 @@ func TestHandleReactionEvent(t *testing.T) {
 	assert.Equal(t, "general", msg.Channel)
 
 	// Removing the reaction redacts the reaction event.
-	assert.True(t, b.handleReactionRedaction(newRedaction("$reaction")))
+	assert.True(t, b.handleReactionRedaction(context.Background(), newRedaction("$reaction"), "general"))
 
 	if !assert.Len(t, remote, 1) {
 		return
@@ -90,7 +138,33 @@ func TestHandleReactionEvent(t *testing.T) {
 	assert.Equal(t, config.EventReactionRemove, msg.Event)
 	assert.Equal(t, testTarget.String(), msg.ID)
 	assert.Equal(t, testAnn.String(), msg.UserID, "the removal comes from whoever reacted")
+}
 
-	assert.False(t, b.handleReactionRedaction(newRedaction("$reaction")), "a reaction is removed once")
-	assert.False(t, b.handleReactionRedaction(newRedaction("$other")), "other redactions stay deletions")
+func TestHandleReactionRedactionOfUncachedEvent(t *testing.T) {
+	b, remote := newReactionTestBridgeWithServer(t)
+	ctx := context.Background()
+
+	assert.True(t, b.handleReactionRedaction(ctx, newRedaction("$reaction"), "general"))
+
+	if assert.Len(t, remote, 1, "a reaction the bridge didn't see is removed from the fetched event") {
+		msg := <-remote
+		assert.Equal(t, config.EventReactionRemove, msg.Event)
+		assert.Equal(t, testTarget.String(), msg.ID)
+		assert.Equal(t, "👍", msg.Text)
+		assert.Equal(t, testAnn.String(), msg.UserID)
+		assert.Equal(t, "general", msg.Channel)
+	}
+
+	assert.True(t, b.handleReactionRedaction(ctx, newRedaction("$stripped"), "general"),
+		"a reaction without its content is no message deletion")
+	assert.True(t, b.handleReactionRedaction(ctx, newRedaction("$ours"), "general"),
+		"the bot's own reaction is no message deletion")
+	assert.Empty(t, remote, "reactions that can't be identified or are the bot's are not forwarded")
+
+	assert.False(t, b.handleReactionRedaction(ctx, newRedaction("$text"), "general"), "messages stay deletions")
+	assert.False(t, b.handleReactionRedaction(ctx, newRedaction("$encrypted"), "general"),
+		"encrypted events stay deletions")
+	assert.False(t, b.handleReactionRedaction(ctx, newRedaction("$missing"), "general"),
+		"an event that can't be fetched stays a deletion")
+	assert.Empty(t, remote)
 }
