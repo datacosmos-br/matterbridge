@@ -475,6 +475,7 @@ func isEncrypted(message xmpp.Chat) bool {
 		switch {
 		case e.XMLName.Local == "encrypted" &&
 			(e.XMLName.Space == "eu.siacs.conversations.axolotl" ||
+				e.XMLName.Space == "urn:xmpp:omemo:1" ||
 				e.XMLName.Space == "urn:xmpp:omemo:2"):
 			return true // OMEMO
 		case e.XMLName.Local == "openpgp" &&
