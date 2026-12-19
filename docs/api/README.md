@@ -184,3 +184,16 @@ curl -H "Authorization: Bearer verys3cret" http://localhost:4242/api/stream
 * [MatterLink](https://github.com/elytra/MatterLink) (Matterbridge link for Minecraft Server chat)
 * [pyCord](https://github.com/NikkyAI/pyCord) (crossplatform chatbot)
 * [Mattereddit](https://github.com/bonehurtingjuice/mattereddit) (Reddit chat support)
+
+#### Edit and delete a posted message
+
+Every message posted to `/api/message` (or the websocket) gets an `id`, returned in the
+response. To edit it, post again with the same `id` and the new `text`; to delete it, post
+the `id` with `"event":"msg_delete"`. The gateway applies the edit or delete to every copy
+it relayed. A `msg_delete` without an `id` is rejected with HTTP 400.
+
+```bash
+curl -XPOST -H 'Content-Type: application/json' -d '{"id":"<id>","text":"fixed typo","username":"randomuser","gateway":"gateway1"}' http://localhost:4242/api/message
+curl -XPOST -H 'Content-Type: application/json' -d '{"id":"<id>","event":"msg_delete","username":"randomuser","gateway":"gateway1"}' http://localhost:4242/api/message
+```
+

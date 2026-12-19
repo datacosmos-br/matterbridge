@@ -36,6 +36,8 @@
 ## New Features
 
 - api
+  - messages posted to `/api/message` or the websocket get an `id`; posting the same `id` again
+    edits the relayed copies, and posting it with `"event":"msg_delete"` deletes them
   - `GET /api/gateways` lists the enabled gateways the API account belongs to, with only
     gateway, account and channel identifiers ([#212](https://github.com/matterbridge-org/matterbridge/issues/212))
 - general
