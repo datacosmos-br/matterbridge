@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/inbox"
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mbapi"
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mcpserver"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/inbox"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/mbapi"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/mcpserver"
 )
 
 // runHubEnv makes the test binary run main instead of the tests, so the

@@ -3,8 +3,8 @@ package inbox_test
 import (
 	"testing"
 
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/inbox"
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mbapi"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/inbox"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/mbapi"
 )
 
 func TestRecentKeepsTheNewestWithinCapacity(t *testing.T) {

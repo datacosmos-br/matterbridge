@@ -33,6 +33,9 @@ non-zero exit.
 ```sh
 make hub                          # from the repository root: test and build ./matterbridge-hub
 
+# or install from source, no release needed (Go 1.26.12+)
+go install github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub@master
+
 # stdio (default), for MCP clients that spawn the server
 MATTERBRIDGE_API_URL=http://127.0.0.1:4242 ./matterbridge-hub
 

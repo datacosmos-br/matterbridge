@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/hubconfig"
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/inbox"
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mbapi"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/hubconfig"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/inbox"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/mbapi"
 )
 
 const (

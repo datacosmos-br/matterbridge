@@ -1,4 +1,4 @@
-module github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub
+module github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub
 
 go 1.26.12
 

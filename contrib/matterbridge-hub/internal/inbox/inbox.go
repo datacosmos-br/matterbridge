@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mbapi"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/mbapi"
 )
 
 // Reconnect backoff of Follow: doubles from minBackoff up to maxBackoff and
