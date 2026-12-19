@@ -68,6 +68,9 @@
 - stoat
   - Add new Stoat bridge ([#261](https://github.com/matterbridge-org/matterbridge/pull/261))
   - Now includes support for self-hosted Stoat instances ([#265](https://github.com/matterbridge-org/matterbridge/pull/265))
+- webhook
+  - new outbound `webhook` bridge: POSTs every gateway message as JSON to a URL, signed per
+    [Standard Webhooks](https://www.standardwebhooks.com/) when `Secret` is set
 
 ## Bugfixes
 
