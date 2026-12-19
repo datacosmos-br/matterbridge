@@ -1,6 +1,6 @@
 module github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
