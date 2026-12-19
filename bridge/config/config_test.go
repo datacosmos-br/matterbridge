@@ -22,6 +22,12 @@ ReplaceNicks=[ ["a", 1] ]
 ExtractNicks="nope"
 `
 
+func TestFileCommentOmitsRepeatedText(t *testing.T) {
+	msg := Message{Text: "hello"}
+	assert.Empty(t, msg.FileComment(&FileInfo{Comment: "hello"}))
+	assert.Equal(t, "caption", msg.FileComment(&FileInfo{Comment: "caption"}))
+}
+
 func TestGetStringSlice2D(t *testing.T) {
 	logger, hook := test.NewNullLogger()
 	cfg := NewConfigFromString(logger, []byte(stringSlice2DConfig))

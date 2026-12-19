@@ -1020,10 +1020,11 @@ func (b *Bmatrix) handleUploadFile(msg *config.Message, roomID id.RoomID, fi *co
 	// image and video uploads send no username, we have to do this ourself here #715
 	if !b.GetBool("UseMSC4144") {
 		err := b.retry(func() error {
+			comment := msg.FileComment(fi)
 			content := event.MessageEventContent{
 				MsgType:       event.MsgText,
-				Body:          username.plain + fi.Comment,
-				FormattedBody: username.formatted + fi.Comment,
+				Body:          username.plain + comment,
+				FormattedBody: username.formatted + comment,
 				Format:        event.FormatHTML,
 			}
 
