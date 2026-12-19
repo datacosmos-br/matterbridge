@@ -130,6 +130,18 @@ curl -XPOST -H 'Content-Type: application/json'  -d '{"text":"test","username":"
 {"text":"test","channel":"api","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"","Extra":null}
 ```
 
+#### Edit and delete a posted message
+
+Every message posted to `/api/message` (or the websocket) gets an `id`, returned in the
+response. To edit it, post again with the same `id` and the new `text`; to delete it, post
+the `id` with `"event":"msg_delete"`. The gateway applies the edit or delete to every copy
+it relayed. A `msg_delete` without an `id` is rejected with HTTP 400.
+
+```bash
+curl -XPOST -H 'Content-Type: application/json' -d '{"id":"<id>","text":"fixed typo","username":"randomuser","gateway":"gateway1"}' http://localhost:4242/api/message
+curl -XPOST -H 'Content-Type: application/json' -d '{"id":"<id>","event":"msg_delete","username":"randomuser","gateway":"gateway1"}' http://localhost:4242/api/message
+```
+
 ## Security
 You can also protect the API with a token by adding a `token` option to your api account configuration.
 

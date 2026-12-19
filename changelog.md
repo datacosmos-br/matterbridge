@@ -29,6 +29,9 @@
 
 ## New Features
 
+- api
+  - messages posted to `/api/message` or the websocket get an `id`; posting the same `id` again
+    edits the relayed copies, and posting it with `"event":"msg_delete"` deletes them
 - general
   - matterbridge output now colors log level for easier log reading ([#25](https://github.com/matterbridge-org/matterbridge/pull/25))
   - new HTTP helpers are common to all bridges, and allow overriding specific settings ([#59](https://github.com/matterbridge-org/matterbridge/pull/59))

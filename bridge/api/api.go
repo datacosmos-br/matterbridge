@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -138,8 +139,16 @@ func (b *API) handlePostMessage(c echo.Context) error {
 	message.Channel = "api"
 	message.Protocol = "api"
 	message.Account = b.Account
-	message.ID = ""
 	message.Timestamp = time.Now()
+
+	err := assignMessageID(&message)
+	if errors.Is(err, errDeleteWithoutID) {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+
+	if err != nil {
+		return err
+	}
 
 	var (
 		fm map[string]any
@@ -221,8 +230,13 @@ func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) 
 	message.Channel = "api"
 	message.Protocol = "api"
 	message.Account = b.Account
-	message.ID = ""
 	message.Timestamp = time.Now()
+
+	err := assignMessageID(&message)
+	if err != nil {
+		b.Log.Errorf("failed to assign an ID to message from %s: %s", message.Username, err)
+		return
+	}
 
 	data, err := json.Marshal(message)
 	if err != nil {
