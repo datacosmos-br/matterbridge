@@ -147,8 +147,12 @@ func (b *Bmatrix) sendReaction(msg *config.Message, roomID id.RoomID) error {
 
 	reactionID, ok := b.reactionsOut.Get(key)
 	if !ok {
-		b.Log.Debugf("Can't remove %s from %s: the reaction was sent before the bridge started", msg.Text, msg.ID)
-		return nil
+		// The reaction was sent before the bridge started or has left the cache: ask the
+		// homeserver for it.
+		reactionID, ok = b.findSentReaction(context.TODO(), roomID, id.EventID(msg.ID), helper.QualifyEmoji(msg.Text))
+		if !ok {
+			return nil
+		}
 	}
 
 	err := b.retry(func() error {
@@ -163,4 +167,35 @@ func (b *Bmatrix) sendReaction(msg *config.Message, roomID id.RoomID) error {
 	b.reactionsOut.Remove(key)
 
 	return nil
+}
+
+// findSentReaction looks up on the homeserver the bot's annotation of target with the
+// given key. It reports false when the annotation is not found or can't be fetched.
+func (b *Bmatrix) findSentReaction(ctx context.Context, roomID id.RoomID, target id.EventID, key string) (id.EventID, bool) {
+	req := mautrix.ReqGetRelations{RelationType: event.RelAnnotation, EventType: event.EventReaction}
+
+	for {
+		resp, err := b.mc.GetRelations(ctx, roomID, target, &req)
+		if err != nil {
+			b.Log.Warnf("Can't remove %s from %s: can't fetch its reactions: %s", key, target, err)
+			return "", false
+		}
+
+		for _, ev := range resp.Chunk {
+			if ev.Sender != b.UserID || ev.Content.ParseRaw(event.EventReaction) != nil {
+				continue
+			}
+
+			if ev.Content.AsReaction().RelatesTo.GetAnnotationKey() == key {
+				return ev.ID, true
+			}
+		}
+
+		if resp.NextBatch == "" {
+			b.Log.Debugf("Can't remove %s from %s: the homeserver has no such reaction by the bridge", key, target)
+			return "", false
+		}
+
+		req.From = resp.NextBatch
+	}
 }

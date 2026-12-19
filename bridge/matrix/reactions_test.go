@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/matterbridge-org/matterbridge/bridge"
@@ -55,36 +56,88 @@ var redactedEvents = map[string]string{
 	"$encrypted": `{"type":"m.room.encrypted","sender":"@ann:example.org","event_id":"$encrypted","content":{}}`,
 }
 
-// newStubHomeserver serves redactedEvents and answers M_NOT_FOUND for any other request.
-func newStubHomeserver(t *testing.T) *httptest.Server {
+// targetAnnotations are the pages of annotations of testTarget the stub homeserver serves,
+// by pagination token. The bot's 👍 is only on the second page.
+var targetAnnotations = map[string]string{
+	"": `{"next_batch":"page2","chunk":[` +
+		`{"type":"m.reaction","sender":"@ann:example.org","event_id":"$annsThumb",` +
+		`"content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$message","key":"👍"}}},` +
+		`{"type":"m.reaction","sender":"@bot:example.org","event_id":"$oursHeart",` +
+		`"content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$message","key":"❤️"}}}]}`,
+	"page2": `{"chunk":[{"type":"m.reaction","sender":"@bot:example.org","event_id":"$oursThumb",` +
+		`"content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$message","key":"👍"}}}]}`,
+}
+
+// stubHomeserver serves redactedEvents and targetAnnotations, records the events it is asked
+// to redact, and answers M_NOT_FOUND for any other request.
+type stubHomeserver struct {
+	*httptest.Server
+
+	mu       sync.Mutex
+	redacted []string
+}
+
+func newStubHomeserver(t *testing.T) *stubHomeserver {
 	t.Helper()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, eventID, ok := strings.Cut(r.URL.Path, "/event/")
-		if body, found := redactedEvents[eventID]; ok && found {
+	hs := &stubHomeserver{}
+	hs.Server = httptest.NewServer(http.HandlerFunc(hs.serve))
+	t.Cleanup(hs.Close)
+
+	return hs
+}
+
+func (hs *stubHomeserver) serve(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+
+	_, eventID, ok := strings.Cut(path, "/event/")
+	if body, found := redactedEvents[eventID]; ok && found {
+		_, _ = io.WriteString(w, body)
+		return
+	}
+
+	if strings.Contains(path, "/relations/"+testTarget.String()+"/") {
+		if body, found := targetAnnotations[r.URL.Query().Get("from")]; found {
 			_, _ = io.WriteString(w, body)
 			return
 		}
+	}
 
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = io.WriteString(w, `{"errcode":"M_NOT_FOUND","error":"not found"}`)
-	}))
-	t.Cleanup(srv.Close)
+	if _, rest, found := strings.Cut(path, "/redact/"); found {
+		redacts, _, _ := strings.Cut(rest, "/")
 
-	return srv
+		hs.mu.Lock()
+		hs.redacted = append(hs.redacted, redacts)
+		hs.mu.Unlock()
+
+		_, _ = io.WriteString(w, `{"event_id":"$redaction"}`)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = io.WriteString(w, `{"errcode":"M_NOT_FOUND","error":"not found"}`)
 }
 
-func newReactionTestBridgeWithServer(t *testing.T) (*Bmatrix, chan config.Message) {
+func (hs *stubHomeserver) redactions() []string {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+
+	return append([]string(nil), hs.redacted...)
+}
+
+func newReactionTestBridgeWithServer(t *testing.T) (*Bmatrix, chan config.Message, *stubHomeserver) {
 	t.Helper()
 
 	b, remote := newReactionTestBridge()
+	hs := newStubHomeserver(t)
 
-	mc, err := mautrix.NewClient(newStubHomeserver(t).URL, testBot, "token")
+	mc, err := mautrix.NewClient(hs.URL, testBot, "token")
 	require.NoError(t, err)
 
 	b.mc = mc
 
-	return b, remote
+	return b, remote, hs
 }
 
 func newReactionEvent(sender id.UserID, reactionID id.EventID) *event.Event {
@@ -141,7 +194,7 @@ func TestHandleReactionEvent(t *testing.T) {
 }
 
 func TestHandleReactionRedactionOfUncachedEvent(t *testing.T) {
-	b, remote := newReactionTestBridgeWithServer(t)
+	b, remote, _ := newReactionTestBridgeWithServer(t)
 	ctx := context.Background()
 
 	assert.True(t, b.handleReactionRedaction(ctx, newRedaction("$reaction"), "general"))
@@ -167,4 +220,16 @@ func TestHandleReactionRedactionOfUncachedEvent(t *testing.T) {
 	assert.False(t, b.handleReactionRedaction(ctx, newRedaction("$missing"), "general"),
 		"an event that can't be fetched stays a deletion")
 	assert.Empty(t, remote)
+}
+
+func TestSendReactionRemovalOfUncachedReaction(t *testing.T) {
+	b, _, hs := newReactionTestBridgeWithServer(t)
+
+	var msg config.Message
+
+	msg.Event, msg.ID, msg.Text = config.EventReactionRemove, testTarget.String(), "👍"
+
+	require.NoError(t, b.sendReaction(&msg, testRoom))
+	assert.Equal(t, []string{"$oursThumb"}, hs.redactions(),
+		"the bot's reaction the cache lost is found on the homeserver and redacted")
 }
