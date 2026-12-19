@@ -2,6 +2,7 @@ package bdiscord
 
 import (
 	"io"
+	"net/http"
 	"testing"
 
 	"github.com/bwmarrin/discordgo"
@@ -82,5 +83,46 @@ func TestHandleReaction(t *testing.T) {
 		assert.Equalf(t, "👍", msg.Text, "case '%s' failed", name)
 		assert.Equalf(t, tc.user, msg.UserID, "case '%s' failed", name)
 		assert.Equalf(t, "ID:"+testChannel, msg.Channel, "case '%s' failed", name)
+	}
+}
+
+// roundTripFunc lets a test observe the REST calls a discordgo session makes.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestSendReactionSplitMessageUsesFirstID(t *testing.T) {
+	var paths []string
+
+	session, err := discordgo.New("Bot token")
+	assert.NoError(t, err)
+
+	session.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		paths = append(paths, r.Method+" "+r.URL.EscapedPath())
+
+		return &http.Response{
+			StatusCode: http.StatusNoContent, Body: http.NoBody, Header: http.Header{}, Request: r,
+		}, nil
+	})}
+
+	b, _ := newReactionTestBridge()
+	b.c = session
+
+	for _, event := range []string{config.EventReactionAdd, config.EventReactionRemove} {
+		var msg config.Message
+
+		msg.Event, msg.ID, msg.Text = event, "111;222", "👍"
+
+		assert.NoError(t, b.sendReaction(&msg, testChannel))
+	}
+
+	if !assert.Len(t, paths, 2) {
+		return
+	}
+
+	for _, p := range paths {
+		assert.Contains(t, p, "/messages/111/reactions/")
+		assert.NotContains(t, p, "222")
+		assert.NotContains(t, p, "%3B")
 	}
 }

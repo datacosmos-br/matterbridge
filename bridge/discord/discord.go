@@ -309,11 +309,14 @@ func (b *Bdiscord) sendReaction(msg *config.Message, channelID string) error {
 	// Discord only knows emoji in their fully qualified form.
 	emojiID := helper.QualifyEmoji(msg.Text)
 
+	// A message split in several parts carries its IDs joined with ";"; react on the first.
+	msgID, _, _ := strings.Cut(msg.ID, ";")
+
 	if msg.Event == config.EventReactionAdd {
-		return b.c.MessageReactionAdd(channelID, msg.ID, emojiID)
+		return b.c.MessageReactionAdd(channelID, msgID, emojiID)
 	}
 
-	return b.c.MessageReactionRemove(channelID, msg.ID, emojiID, "@me")
+	return b.c.MessageReactionRemove(channelID, msgID, emojiID, "@me")
 }
 
 // handleEventDirect handles events via the bot user

@@ -23,6 +23,16 @@ func NewSingleReaction(size int) *SingleReaction {
 // Update records that the emoji should be added to or removed from the message. It returns
 // the emoji the bot should now show there ("" for none) and whether that is a change.
 func (s *SingleReaction) Update(messageID, emoji string, add bool) (string, bool) {
+	shown, changed, commit := s.Plan(messageID, emoji, add)
+	commit()
+
+	return shown, changed
+}
+
+// Plan is Update without recording: it returns what Update would, plus a commit function
+// that records the change. Commit only once the reaction has actually been shown, so that
+// a failed send leaves the tracked state untouched.
+func (s *SingleReaction) Plan(messageID, emoji string, add bool) (string, bool, func()) {
 	wanted, known := s.wanted.Get(messageID)
 	shown := last(wanted)
 
@@ -31,15 +41,13 @@ func (s *SingleReaction) Update(messageID, emoji string, add bool) (string, bool
 		wanted = append(wanted, emoji)
 	}
 
-	s.wanted.Add(messageID, wanted)
-
 	// Nothing known about the message, for example after a restart: a removal still
-	// removes the bot's reaction.
+	// removes the bot's reaction, but there is nothing worth remembering.
 	if !known && !add {
-		return "", true
+		return "", true, func() {}
 	}
 
-	return last(wanted), last(wanted) != shown
+	return last(wanted), last(wanted) != shown, func() { s.wanted.Add(messageID, wanted) }
 }
 
 func last(emoji []string) string {

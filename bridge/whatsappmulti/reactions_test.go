@@ -7,8 +7,10 @@ import (
 	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
+	"github.com/matterbridge-org/matterbridge/bridge/helper"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -147,4 +149,21 @@ func TestHandleReactionTarget(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A reaction that could not be sent must not be remembered as shown, or the next attempt
+// to show it would be skipped as no change.
+func TestSendReactionFailureIsNotRecorded(t *testing.T) {
+	b, _ := newReactionTestBridge()
+	b.botReactions = helper.NewSingleReaction(10)
+	b.wc = whatsmeow.NewClient(&store.Device{ID: &reactionOwnJID}, nil)
+
+	msg := &config.Message{ID: "MSG", Text: "👍", Event: config.EventReactionAdd, Channel: "group@g.us"}
+	target := &Replyable{MessageID: "MSG", Sender: reactionPeerJID}
+
+	require.Error(t, b.sendReaction(msg, target), "the client is not connected")
+
+	shown, changed := b.botReactions.Update("MSG", "👍", true)
+	assert.Equal(t, "👍", shown)
+	assert.True(t, changed, "the reaction was never shown")
 }
