@@ -130,3 +130,36 @@ func newTestBridge(t *testing.T, srv *httptest.Server) *Btelegram {
 
 	return &Btelegram{c: api, Config: &bridge.Config{Bridge: br}, avatarMap: map[string]string{}}
 }
+
+func TestHandleUploadFileSendsASharedCommentOnce(t *testing.T) {
+	var comments atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "getMe":
+			_, _ = io.WriteString(w, `{"ok":true,"result":{"id":1,"is_bot":true,"first_name":"bot"}}`)
+		case "sendMessage":
+			comments.Add(1)
+
+			_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":5,"date":0,"chat":{"id":1}}}`)
+		default:
+			_, _ = io.WriteString(w, `{"ok":true,"result":[`+
+				`{"message_id":7,"date":0,"chat":{"id":1}},{"message_id":8,"date":0,"chat":{"id":1}}]}`)
+		}
+	}))
+	defer srv.Close()
+
+	b := newTestBridge(t, srv)
+
+	data := []byte("file")
+	long := strings.Repeat("a", captionLimit+1)
+	msg := config.Message{Extra: map[string][]any{"file": {
+		config.FileInfo{Name: "a.jpg", Data: &data, Comment: long},
+		config.FileInfo{Name: "b.jpg", Data: &data, Comment: long},
+	}}}
+
+	id, err := b.handleUploadFile(&msg, 1, 0, 0)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), comments.Load(), "the shared comment was sent more than once")
+	assert.Equal(t, "7;8;5", id, "the comment is bridged once")
+}
