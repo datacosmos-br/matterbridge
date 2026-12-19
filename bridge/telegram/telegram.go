@@ -225,13 +225,21 @@ func (b *Btelegram) sendMediaFiles(msg *config.Message, chatid int64, threadid i
 	if err != nil {
 		return "", err
 	}
-	// return first message id
-	return strconv.Itoa(messages[0].MessageID), nil
+	// A media group is several Telegram messages, so their IDs are joined with ";".
+	ids := make([]string, 0, len(messages))
+	for _, m := range messages {
+		ids = append(ids, strconv.Itoa(m.MessageID))
+	}
+
+	return strings.Join(ids, ";"), nil
 }
 
-// intParentID return integer parent id for telegram message
+// intParentID return integer parent id for telegram message. A message bridged as
+// several Telegram messages is replied to through the first of them.
 func (b *Btelegram) intParentID(parentID string) (int, error) {
-	pid, err := strconv.Atoi(parentID)
+	first, _, _ := strings.Cut(parentID, ";")
+
+	pid, err := strconv.Atoi(first)
 	if err != nil {
 		return 0, err
 	}

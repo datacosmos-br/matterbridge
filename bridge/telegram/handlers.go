@@ -466,20 +466,25 @@ func (b *Btelegram) handleDelete(msg *config.Message, chatid int64) (string, err
 		return "", nil
 	}
 
-	msgid, err := strconv.Atoi(msg.ID)
-	if err != nil {
-		return "", err
+	// A message bridged as several Telegram messages has their IDs joined with ";".
+	for id := range strings.SplitSeq(msg.ID, ";") {
+		msgid, err := strconv.Atoi(id)
+		if err != nil {
+			return "", err
+		}
+
+		_, err = b.c.Request(tgbotapi.NewDeleteMessage(chatid, msgid))
+		if err != nil {
+			return "", err
+		}
 	}
 
-	cfg := tgbotapi.NewDeleteMessage(chatid, msgid)
-	_, err = b.c.Request(cfg)
-
-	return "", err
+	return "", nil
 }
 
 // handleEdit handles message editing.
 func (b *Btelegram) handleEdit(msg *config.Message, chatid int64) (string, error) {
-	msgid, err := strconv.Atoi(msg.ID)
+	msgid, err := b.intParentID(msg.ID)
 	if err != nil {
 		return "", err
 	}
@@ -512,7 +517,10 @@ func (b *Btelegram) handleEdit(msg *config.Message, chatid int64) (string, error
 
 // handleUploadFile handles native upload of files
 func (b *Btelegram) handleUploadFile(msg *config.Message, chatid int64, threadid int, parentID int) (string, error) {
-	var media []any
+	var (
+		media      []any
+		commentIDs []string
+	)
 	equal := true
 	first := true
 	var prev string
@@ -554,6 +562,8 @@ func (b *Btelegram) handleUploadFile(msg *config.Message, chatid int64, threadid
 		}
 	}
 
+	sentComments := map[string]bool{}
+
 	for _, f := range msg.Extra["file"] {
 		fi := f.(config.FileInfo)
 		file := tgbotapi.FileBytes{
@@ -568,9 +578,13 @@ func (b *Btelegram) handleUploadFile(msg *config.Message, chatid int64, threadid
 		// Audio files are captioned with their name, so their comment is sent on its own.
 		separate := equal && isAudio(fi.Name)
 
-		caption, parseMode, err := b.mediaCaption(msg, chatid, threadid, parentID, fi.Comment, separate)
+		caption, parseMode, commentID, err := b.mediaCaption(msg, chatid, threadid, parentID, fi.Comment, separate, sentComments)
 		if err != nil {
 			return "", err
+		}
+
+		if commentID != "" {
+			commentIDs = append(commentIDs, commentID)
 		}
 
 		if !equal {
@@ -600,32 +614,47 @@ func (b *Btelegram) handleUploadFile(msg *config.Message, chatid int64, threadid
 		}
 	}
 
-	return b.sendMediaFiles(msg, chatid, threadid, parentID, media)
+	mediaIDs, err := b.sendMediaFiles(msg, chatid, threadid, parentID, media)
+	if err != nil {
+		return "", err
+	}
+
+	// The comments sent on their own are part of the bridged message, so deleting it
+	// deletes them too.
+	return strings.Join(append([]string{mediaIDs}, commentIDs...), ";"), nil
 }
 
 // mediaCaption returns the caption and parse mode for a file with the given comment.
 // When separate is set, or the caption is too long for Telegram, the comment is sent
 // right away as a message of its own, so it comes before the file, and the file gets
-// no caption. A failure to send that message is returned, so the file is not sent
-// without its comment.
+// no caption; the ID of that message is returned. A failure to send that message is
+// returned, so the file is not sent without its comment. A comment already in
+// sentComments was sent for an earlier file of the upload and is not sent again.
 func (b *Btelegram) mediaCaption(
 	msg *config.Message, chatid int64, threadid, parentID int, comment string, separate bool,
-) (string, string, error) {
+	sentComments map[string]bool,
+) (string, string, string, error) {
 	if comment == "" {
-		return "", "", nil
+		return "", "", "", nil
 	}
 
 	caption, parseMode := TGGetParseMode(b, msg.Username, comment)
 	if !separate && captionFits(caption) {
-		return caption, parseMode, nil
+		return caption, parseMode, "", nil
 	}
 
-	_, err := b.sendMessage(chatid, threadid, msg.Username, comment, parentID)
+	if sentComments[comment] {
+		return "", "", "", nil
+	}
+
+	commentID, err := b.sendMessage(chatid, threadid, msg.Username, comment, parentID)
 	if err != nil {
-		return "", "", fmt.Errorf("sending the comment of a file: %w", err)
+		return "", "", "", fmt.Errorf("sending the comment of a file: %w", err)
 	}
 
-	return "", "", nil
+	sentComments[comment] = true
+
+	return "", "", commentID, nil
 }
 
 // isAudio reports whether Telegram is sent the file as audio.
