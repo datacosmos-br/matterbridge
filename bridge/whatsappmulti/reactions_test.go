@@ -9,8 +9,10 @@ import (
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -32,6 +34,7 @@ func newReactionTestBridge() (*Bwhatsapp, chan config.Message) {
 
 	b.Config = &cfg
 	b.reactions, _ = lru.New[string, string](10)
+	b.wc = &whatsmeow.Client{Store: &store.Device{ID: &reactionOwnJID}}
 
 	return &b, cfg.Remote
 }
@@ -98,4 +101,50 @@ func TestHandleReactionIDs(t *testing.T) {
 	assert.Equal(t, "111@s.whatsapp.net/MSG", msg.ID, "the ID has the format of the bridge's message IDs")
 	assert.Equal(t, "222@s.whatsapp.net", msg.UserID)
 	assert.Equal(t, "group@g.us", msg.Channel)
+}
+
+// The reaction key is relative to the reactor, so the reacted message is found the way
+// getReactionParentID finds it, and a reaction whose message can't be found is dropped.
+func TestHandleReactionTarget(t *testing.T) {
+	tests := map[string]struct {
+		chat     types.JID
+		key      *waCommon.MessageKey
+		expected string
+	}{
+		"group reaction to the reactor's own message": {
+			chat:     reactionGroupJID,
+			key:      &waCommon.MessageKey{FromMe: new(true), ID: new("MSG")},
+			expected: reactionPeerJID.String() + "/MSG",
+		},
+		"direct chat reaction to a message sent by the bridge": {
+			chat:     reactionPeerJID,
+			key:      &waCommon.MessageKey{FromMe: new(false), ID: new("MSG")},
+			expected: reactionOwnJID.String() + "/MSG",
+		},
+		"group reaction without the reacted message's author": {
+			chat: reactionGroupJID,
+			key:  &waCommon.MessageKey{FromMe: new(false), ID: new("MSG")},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			b, remote := newReactionTestBridge()
+
+			message := newReaction("👍")
+			message.Message.ReactionMessage.Key = tc.key
+			message.Info.Chat, message.Info.Sender = tc.chat, reactionPeerJID
+
+			b.handleReaction(message)
+
+			if tc.expected == "" {
+				assert.Empty(t, remote)
+				return
+			}
+
+			if assert.Len(t, remote, 1) {
+				assert.Equal(t, tc.expected, (<-remote).ID)
+			}
+		})
+	}
 }

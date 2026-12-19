@@ -19,27 +19,17 @@ func (b *Bwhatsapp) handleReaction(message *events.Message) {
 	}
 
 	reaction := message.Message.GetReactionMessage()
-	key := reaction.GetKey()
 
-	// The sender of the message reacted to: the bot itself for its own copies.
-	var target types.JID
-
-	if key.GetFromMe() {
-		target = *b.wc.Store.ID
-	} else {
-		participant, err := types.ParseJID(key.GetParticipant())
-		if err != nil {
-			b.Log.Debugf("Reaction to a message from an unknown sender: %s", err)
-			return
-		}
-
-		target = participant
+	targetID, err := getReactionParentID(reaction.GetKey(), message.Info, *b.wc.Store.ID)
+	if err != nil {
+		b.Log.Debugf("Ignoring reaction %s from %s in %s: %v", message.Info.ID, message.Info.Sender, message.Info.Chat, err)
+		return
 	}
 
 	var rmsg config.Message
 
 	rmsg.Account, rmsg.Protocol, rmsg.Channel = b.Account, b.Protocol, message.Info.Chat.String()
-	rmsg.ID, rmsg.UserID = getMessageIdFormat(target, key.GetID()), message.Info.Sender.String()
+	rmsg.ID, rmsg.UserID = targetID, message.Info.Sender.String()
 
 	reactorKey := rmsg.ID + " " + rmsg.UserID
 
