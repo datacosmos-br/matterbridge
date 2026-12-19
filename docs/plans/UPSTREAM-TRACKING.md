@@ -26,8 +26,10 @@ only if upstream accepts it. When upstream merges or rejects one, delete the bra
 | `upstream/whatsappmulti-reactions-v2` | relay WhatsApp reactions | #189 (draft) |
 
 Fork-only (not proposed): persistent message map and opt-out (`gateway/messagemap.go`,
-`gateway/optout.go`), cross-platform delete propagation, Dify summaries and identity
-(`gateway/dify`, `docs/dify.md`), governance and `make` tooling.
+`gateway/optout.go`), cross-platform delete propagation, governance and `make` tooling.
+The embedded Dify summaries and identity store were removed on 2026-12-19: per
+cosmos-main ADR-145 matterbridge is transport only, and summaries/identity belong to an
+external agent that reaches the bridge through its API, webhooks and MCP.
 
 Adopted from upstream ahead of merge: #139 (matrix), #170 (discord attachments). Drop the
 duplicates when upstream merges them.
@@ -41,7 +43,7 @@ duplicates when upstream merges them.
 - Teams meeting webhook and Google Meet: no consumer; the old scaffolds remain only in
   `legacy/datacosmos-2026-11`.
 - Deployment: no local project deploys matterbridge yet (no chart, gitops manifest or unit).
-  Production needs the cluster lane (cosmos-charts/cosmos-gitops), Dify credentials and a
+  Production needs the cluster lane (cosmos-charts/cosmos-gitops) and a
   WhatsApp session.
 - Harvest source: the 42wim-era contributor branches that still had unique commits are
   listed in the legacy record; their commits remain fetchable by SHA from the GitHub fork
