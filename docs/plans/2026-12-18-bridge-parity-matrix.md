@@ -16,23 +16,24 @@ implemented somewhere in the bridge, not that every path works.
   whatsappmulti.
 - Reactions: emits or consumes reaction events.
 - Threads: thread/forum identifiers in the bridge code.
-- Captions: media captions.
+- Captions: the text/comment relayed together with the media (WhatsApp also
+  reads native media captions).
 - Tests: unit test files in the bridge package.
 
 | Bridge | Reply | File | Delete | Threads | Captions | Reactions | Tests |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | api | ✓ | ✓ | ✓ | – | – | – | – |
-| discord | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
+| discord | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | fluxer | ✓ | ✓ | ✓ | ✓ | – | – | – |
 | irc | – | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | mastodon | ✓ | ✓ | ✓ | – | – | – | – |
 | matrix | ✓ | ✓ | ✓ | – | ✓ | – | ✓ |
 | mattermost | ✓ | ✓ | ✓ | ✓ | – | ✓ | – |
-| msteams | ✓ | ✓ | – | ✓ | – | – | ✓ |
+| msteams | ✓ | ✓ | – | ✓ | ✓ | – | ✓ |
 | mumble | – | ✓ | – | – | – | – | ✓ |
 | nctalk | ✓ | ✓ | ✓ | – | – | – | ✓ |
 | rocketchat | – | ✓ | ✓ | – | – | – | – |
-| slack | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
+| slack | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | sshchat | – | ✓ | ✓ | – | – | – | – |
 | stoat | – | ✓ | ✓ | – | – | – | – |
 | telegram | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
@@ -59,5 +60,7 @@ implemented somewhere in the bridge, not that every path works.
   item; live Graph proof needs Teams credentials.
 - **Delete**: vk deletes conversation message IDs; mumble has no message
   delete operation in the protocol (documented in the bridge).
+- **Threads**: whatsappmulti has none, the WhatsApp protocol has no thread
+  concept; discord, slack and msteams map threads/replies.
 
 Maintenance priority per the plan: Discord, Slack, WhatsApp, Teams, Meet.
