@@ -8,8 +8,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/inbox"
-	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mbapi"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/inbox"
+	"github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub/internal/mbapi"
 )
 
 // Limits of read_messages.
