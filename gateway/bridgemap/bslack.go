@@ -11,4 +11,5 @@ func init() {
 	FullMap["slack"] = bslack.New
 	UserTypingSupport["slack"] = struct{}{}
 	ReactionSupport["slack"] = struct{}{}
+	ReactionSupport["slack-legacy"] = struct{}{}
 }
