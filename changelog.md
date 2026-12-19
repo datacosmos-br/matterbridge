@@ -95,7 +95,7 @@
   - every `/api/stream` client now receives every message; before, connected clients took turns
     on one shared buffer and each saw only part of the traffic, and a stream emptied the buffer
     read by `/api/messages`. Each client has a queue of 100 messages: while it is full,
-    new messages are dropped for that client (logged as a warning). `msg_delete` events
+    the oldest queued message is dropped for each new one (logged as a warning). `msg_delete` events
     are not streamed
 - general
   - `ReplaceMessages`, `ReplaceNicks` and `ExtractNicks` no longer log an error for every message

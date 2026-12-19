@@ -117,8 +117,8 @@ $ curl http://localhost:4242/api/stream
 At connect you first get a `api_connected` event, then you'll get a http stream of json messages,
 one per line. Every connected client receives every message sent after it connected; a stream
 does not consume the buffer returned by `/api/messages`. Each client has a queue of 100
-messages: a client that falls 100 messages behind keeps those 100 and loses the newer ones
-until it catches up (each drop is logged as a warning). `msg_delete` events are not sent to
+messages: when a client falls 100 messages behind, the oldest queued message is dropped for each
+new one, so it keeps the newest 100 (each drop is logged as a warning). `msg_delete` events are not sent to
 API consumers.
 
 ### List gateways (GET /api/gateways)
