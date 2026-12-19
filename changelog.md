@@ -12,8 +12,9 @@
   - keybase has been removed because we don't have a maintainer for it. See
     [issue #9](https://github.com/matterbridge-org/matterbridge/issues/9)
 - During attachment filename sanitation, extensions are also sanitized
-- Attachment filenames are truncated to 50 characters, and discarded entirely
-  when extension (anything after the first `.`) is longer than that
+- Attachment filenames are truncated to 50 characters; an attachment is discarded
+  entirely when its name exceeds 254 bytes, or when the name cannot be shortened before
+  its extension and the part after the last `.` is 49 characters or longer
 - matrix: Change to mautrix.go for the matrix backend. See ([pr #79](https://github.com/matterbridge-org/matterbridge/pull/79)/[issue #60](https://github.com/matterbridge-org/matterbridge/issues/60)
 - xmpp: Initial replies/edits support has been removed, because it was incorrect ([#12](https://github.com/matterbridge-org/matterbridge/pull/12))
 - xmpp: `NoTls` setting has been deprecated; to disable `StartTls` and start a plaintext connection, use `NoStartTls`
@@ -93,7 +94,9 @@
 - api
   - every `/api/stream` client now receives every message; before, connected clients took turns
     on one shared buffer and each saw only part of the traffic, and a stream emptied the buffer
-    read by `/api/messages`
+    read by `/api/messages`. Each client has a queue of 100 messages: while it is full,
+    new messages are dropped for that client (logged as a warning). `msg_delete` events
+    are not streamed
 - general
   - `ReplaceMessages`, `ReplaceNicks` and `ExtractNicks` no longer log an error for every message
     when they are not configured, and a malformed inner entry is now rejected instead of being

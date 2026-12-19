@@ -116,8 +116,10 @@ $ curl http://localhost:4242/api/stream
 
 At connect you first get a `api_connected` event, then you'll get a http stream of json messages,
 one per line. Every connected client receives every message sent after it connected; a stream
-does not consume the buffer returned by `/api/messages`. A client that falls more than 100
-messages behind loses the oldest ones it has not read (logged as a warning).
+does not consume the buffer returned by `/api/messages`. Each client has a queue of 100
+messages: a client that falls 100 messages behind keeps those 100 and loses the newer ones
+until it catches up (each drop is logged as a warning). `msg_delete` events are not sent to
+API consumers.
 
 ### List gateways (GET /api/gateways)
 
@@ -145,7 +147,7 @@ curl -XPOST -H 'Content-Type: application/json'  -d '{"text":"test","username":"
 ```
 
 ```json
-{"text":"test","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"","Extra":null}
+{"text":"test","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"8f91d101e8bbd65be3f3a8da57b19a5f","Extra":null}
 ```
 
 ## Send messages on another channel
@@ -157,7 +159,7 @@ curl -XPOST -H 'Content-Type: application/json'  -d '{"text":"test","channel":"g
 ```
 
 ```json
-{"text":"test","channel":"general","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"","Extra":null}
+{"text":"test","channel":"general","username":"randomuser","userid":"","avatar":"","account":"api.local","event":"","protocol":"api","gateway":"gateway1","parent_id":"","timestamp":"2019-01-09T22:53:51.618575236+01:00","id":"8f91d101e8bbd65be3f3a8da57b19a5f","Extra":null}
 ```
 
 > [!NOTE]
