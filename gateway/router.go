@@ -311,7 +311,8 @@ func (r *Router) routeMessage(msg config.Message) {
 
 		// Only record a message that is unknown both as a source and as a
 		// destination: edits and deletes, from any bridge, keep resolving to
-		// the record of the original message. A reaction creates no message.
+		// the record of the original message. A reaction or an edit creates no
+		// message.
 		if msg.ID != "" && canonical == "" && msg.Event != config.EventReaction && msg.Event != config.EventMsgEdit {
 			err := gw.messages.add(msg.Protocol+" "+msg.ID, gw.sourceMsgID(&msg), msgIDs)
 			if err != nil {
