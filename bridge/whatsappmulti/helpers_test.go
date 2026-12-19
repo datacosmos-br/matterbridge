@@ -393,3 +393,26 @@ func TestHandleMessageIgnoresStatusBroadcast(t *testing.T) {
 	default:
 	}
 }
+
+func TestJoinChannelAcceptsDirectJIDs(t *testing.T) {
+	b := newTestBridge()
+
+	// Self, user, device and LID chats are joined by the session itself.
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: testOwn.String()}))
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: testPeer.String()}))
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: testPeer.User + ":3@" + testPeer.Server}))
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: "123456789@lid"}))
+
+	// A group that is not joined still fails with the listing message.
+	err := b.JoinChannel(config.ChannelInfo{Name: testGroup.String()})
+	require.ErrorContains(t, err, "please specify group's JID")
+
+	// A group name resolves against the joined groups.
+	b.joinedGroups = []*types.GroupInfo{{JID: testGroup, GroupName: types.GroupName{Name: "Grupo Teste"}}}
+
+	err = b.JoinChannel(config.ChannelInfo{Name: "Grupo Teste"})
+	require.ErrorContains(t, err, "group name might change")
+
+	err = b.JoinChannel(config.ChannelInfo{Name: "outro nome"})
+	require.ErrorContains(t, err, "please specify group's JID")
+}

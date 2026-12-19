@@ -172,6 +172,12 @@ func (b *Bwhatsapp) Disconnect() error {
 func (b *Bwhatsapp) JoinChannel(channel config.ChannelInfo) error {
 	byJid := isGroupJid(channel.Name)
 
+	// A direct chat (self, user or device JID) has nothing to join: WhatsApp
+	// routes messages to it once the session is connected.
+	if isDirectJid(channel.Name) {
+		return nil
+	}
+
 	// verify if we are member of the given group
 	if byJid {
 		gJID, err := types.ParseJID(channel.Name)
