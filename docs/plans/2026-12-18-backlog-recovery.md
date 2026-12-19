@@ -49,8 +49,8 @@ bd show matterbridge-d8u.24 matterbridge-d8u.25 matterbridge-d8u.26
 Esperado: credenciais/lane do cluster, instância Dify e aceite humano em
 upstream#270. Nada mais em `bd ready`; trabalho novo entra com `bd create ...`.
 
-Verificado de novo em 18/12/2026 (dc/main `d4cb7de8`, árvore limpa): os três
-seguem BLOQUEADOS no operador e o próximo comando continua o mesmo.
+Verificado em 19/12/2026 (dc/main `7ab39129`, árvore limpa): os três seguem
+BLOQUEADOS no operador e o próximo comando continua o mesmo.
 
 Feitos até aqui: F0 completo; `.4` shutdown gracioso (`739b3366`); `.8` LID→PN
 (`8dd949ed`); `.9` poll/status/reactions auditados (`9c1fc30d`); `.5` delete de
@@ -94,3 +94,10 @@ bloqueados: `.24`, `.25`, `.26`.
   (já ancestrais de `dc/main`) e `legacy/datacosmos-2026-11` (linha legada
   congelada, preservada de propósito). Nenhum PR aberto em
   `datacosmos-br/matterbridge`.
+- Sincronização de superfícies (19/12/2026): Notion - página `matterbridge`
+  `4396cfaa-aa1e-81b6-b30e-dfebe093c73a` recebeu o estado de F2 e o link do Jira
+  `COSM206-453`; Jira - comentário em `COSM206-453`; beads - `bd dolt push` para
+  `origin` (`refs/dolt/data`); Gas City - rig `matterbridge` registrada em
+  `~/gc` (prefixo `matterbridge`, default `dc/main`) e ignores de harness em
+  `7ab39129`. O projeto não tem catálogo de ADRs próprio; decisões duráveis
+  ficam em `docs/plans/`, beads e OpenViking.
