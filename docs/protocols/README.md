@@ -13,6 +13,11 @@ Please let us know if you are able to regularly test and maybe maintain a specif
   - Channel format:
     - by name: `channel_name` (without the leading `#`)
     - by ID: `ID:channel_id`
+- [Fluxer](https://fluxer.app)
+  - Matterbridge docs:
+    - [fluxer docs](fluxer/)
+    - [fluxer settings](fluxer/settings.md)
+  - Channel format: `channel_id`
 - [IRC](http://www.mirc.com/servers.html)
   - Matterbridge docs:
     - [irc docs](irc/)
@@ -34,8 +39,8 @@ Please let us know if you are able to regularly test and maybe maintain a specif
   - Channel format: `#channel_name:server.org`
 - [Mattermost](https://github.com/mattermost/mattermost-server/) (no active maintainer)
   - Matterbridge docs:
-    - [matterbridge docs](matterbridge/)
-    - [matterbridge settings](matterbridge/settings.md)
+    - [mattermost docs](mattermost/)
+    - [mattermost settings](mattermost/settings.md)
   - Channel format:
     - by name: `channel_name` as seen in the URL `https://yourmattermostserver/yourteam/channels/channel_name`
     - by ID: `ID:channel_id`
@@ -75,16 +80,13 @@ Please let us know if you are able to regularly test and maybe maintain a specif
   - Channel format:
     - for channels/groups: `-channel_id` where `channel_id` is a large number (see FAQ)
     - for forum topics (sub-groups): `-100channel_id/topic_id` (see FAQ), except the first `General` topic which is `-100channel_id` (**not** `-100channel_id/1`)
-- [Twitch](https://twitch.tv) (no active maintainer)
-  - Matterbridge [twitch docs](twitch/)
-  - Channel format: `#channel_name` (it's all lowercase, and don't forget the leading `#`)
 - [VK](https://vk.com/) (no active maintainer)
   - Matterbridge [vk docs](vk/)
   - Channel format: `channel_id` (see FAQ)
 - [WhatsApp](https://www.whatsapp.com/)
   - Matterbridge docs:
-    - [whatsapp docs](whatsapp/)
-    - [whatsapp settings](whatsapp/settings.md)
+    - [whatsapp docs](whatsappmulti/)
+    - [whatsapp settings](whatsappmulti/settings.md)
   - Channel format:
     - by JID: `channel_id@g.us` (if `Channel=""`, matterbridge will list all channels known to the bot)
     - by name: `channel_name` (**not recommended**, and matterbridge will warn you against it because group names can change over time)
@@ -101,6 +103,8 @@ Please let us know if you are able to regularly test and maybe maintain a specif
 
 ## Dropped official support
 
+- [Twitch](https://twitch.tv)
+  - No bridge implementation exists in this tree; the old docs are kept for history
 - [Keybase](https://keybase.io)
   - Dropped because noone is maintaining it on our side
   - Reach out [here](https://github.com/matterbridge-org/community/issues/1) if you want to help bring it back

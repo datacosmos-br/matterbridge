@@ -11,6 +11,11 @@ does and where its detail is documented.
 
 See [../compiling.md](../compiling.md).
 
+## Module map
+
+See [modules.md](modules.md) for what every module is and does (core, gateway,
+bridges, support packages, deployment).
+
 ## Implementing a new protocol backend
 
 See [protocol.md](protocol.md).
