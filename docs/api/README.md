@@ -121,7 +121,9 @@ At connect you first get a `api_connected` event, then you'll get a http stream 
 Returns the enabled gateways this API account belongs to, so a client can find the
 `gateway` (and `channel`) values to post to. Only identifiers are returned: gateway
 names, member accounts, channel names and their direction (`in`, `out` or `inout`).
-Channel options, webhook URLs and tokens are never included.
+Channel options, webhook URLs and tokens are never included. Samechannel gateways are
+listed too, and channels are named as the running gateway names them (`api` for API
+accounts, lowercase for IRC); a channel listed under several directions is reported once.
 
 ```bash
 $ curl http://localhost:4242/api/gateways
