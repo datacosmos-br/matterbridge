@@ -1,6 +1,6 @@
 # Upstream tracking (datacosmos fork)
 
-State on 2026-12-19, after PR #3 integrated everything into `master`. This file is the
+State on 2026-12-19. This file is the
 record of what is still external: branches proposed (or proposable) to
 matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
 
@@ -12,21 +12,31 @@ matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
 
 ## Branches kept for upstream PRs
 
-Each is one commit on upstream master, already merged into our `master`. Open a PR with
-`gh pr create -R matterbridge-org/matterbridge --base master --head datacosmos-br:<branch>`
-only if upstream accepts it. When upstream merges or rejects one, delete the branch.
+Each branch is based on upstream master `3b90c8d4` (the three `api-*` branches carry two
+commits, and `gateway-persistent-msgmap-v1` is stacked on `gateway-brmsgid-delete-v1`), with its
+PR text, including the LLM usage disclosure, in `docs/plans/upstream-prs/<branch>.md`.
+A human maintainer of this fork reviews each one, sets the author, and opens the PR
+(`gh pr create -R matterbridge-org/matterbridge --base master --head datacosmos-br:upstream/<branch>`)
+only once upstream agrees in #270. When upstream merges or rejects one, delete the branch.
 
 | Branch | Change | Upstream reference |
 |---|---|---|
 | `upstream/config-stringslice2d-absent-v1` | stop logging unset 2D string settings as errors | #256 |
-| `upstream/whatsappmulti-nil-contextinfo-v3` | fix nil-pointer panics in whatsappmulti | #264 |
-| `upstream/discord-webhook-delete-v2` | delete webhook-sent messages with the webhook token | #42 |
-| `upstream/discord-forum-threads-v6` | Discord forum threads via `ForumID` (stacked on the delete branch) | 42wim#1914 |
-| `upstream/whatsappmulti-stickers-v2` | relay WhatsApp stickers | — |
-| `upstream/whatsappmulti-reactions-v2` | relay WhatsApp reactions | #189 (draft) |
+| `upstream/whatsappmulti-nil-contextinfo-v1` | fix nil-pointer panics in whatsappmulti | #264 |
+| `upstream/whatsappmulti-stickers-v1` | relay WhatsApp stickers as webp | — |
+| `upstream/discord-webhook-delete-v1` | delete webhook-sent messages with the webhook token | #42 |
+| `upstream/discord-forum-threads-v1` | Discord forum threads via `ForumID` (send and edit) | 42wim#1914 |
+| `upstream/gateway-brmsgid-delete-v1` | serializable `BrMsgID`; a delete on any copy reaches the source and the other copies | #42 |
+| `upstream/gateway-persistent-msgmap-v1` | optional sqlite message map (`PersistentMessageStorePath`); stacked on `gateway-brmsgid-delete-v1` | #142 |
+| `upstream/gateway-optout-v1` | `!optout`, `!optoutmedia`, `!optin` behind `UserStorePath` | — |
+| `upstream/api-gateways-v1` | `GET /api/gateways` | — |
+| `upstream/api-edit-delete-v1` | edit and delete through the api bridge by `id` | — |
+| `upstream/api-stream-broadcast-v1` | `/api/stream` gives every client its own copy of each message (100-message queue per client, oldest dropped when full; deletes are not streamed) | — |
+| `upstream/webhook-bridge-v1` | outbound `webhook` bridge with Standard Webhooks signatures | — |
 
-Fork-only (not proposed): persistent message map and opt-out (`gateway/messagemap.go`,
-`gateway/optout.go`), cross-platform delete propagation, governance and `make` tooling.
+Not split out: WhatsApp reactions (upstream #284, adopted below, covers them) and the
+fork's delete echo suppression (`DeleteEchoWindow`), a follow-up to the brmsgid branch.
+
 The embedded Dify summaries and identity store were removed on 2026-12-19: per
 cosmos-main ADR-145 matterbridge is transport only, and summaries/identity belong to an
 external agent that reaches the bridge through its API, webhooks and MCP. The MCP sidecar
@@ -46,9 +56,9 @@ Reviewed on 2026-12-19 and not adopted: #135 (conflicts with this fork); skipped
   webhook, because their IDs are discarded (`webhookSendFilesOnly`).
 - Teams meeting webhook and Google Meet: no consumer; the old scaffolds remain only in
   `legacy/datacosmos-2026-11`.
-- Deployment: no local project deploys matterbridge yet (no chart, gitops manifest or unit).
-  Production needs the cluster lane (cosmos-charts/cosmos-gitops) and a
-  WhatsApp session.
+- Deployment: the Cosmos pilot is described in `docs/deploy/cosmos-pilot/` and deployed by
+  cosmos-gitops `manifests/conversation-robot/`; it still needs the published image, the
+  Vault secret, an Argo CD application and a WhatsApp session.
 - Harvest source: the 42wim-era contributor branches that still had unique commits are
   listed in the legacy record; their commits remain fetchable by SHA from the GitHub fork
   network, and the old fork is frozen as `legacy/datacosmos-2026-11`
