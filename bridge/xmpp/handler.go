@@ -64,7 +64,7 @@ func (b *Bxmpp) handleUploadFile(msg *config.Message) {
 		text := msg.Username + msg.Text
 
 		_, err := b.xc.Send(xmpp.Chat{
-			Type:   "groupchat",
+			Type:   chatTypeGroup,
 			Remote: room,
 			Text:   text,
 		})
@@ -77,7 +77,7 @@ func (b *Bxmpp) handleUploadFile(msg *config.Message) {
 	for _, file := range msg.Extra["file"] {
 		fileInfo := file.(config.FileInfo) //nolint: forcetypeassert
 
-		comment :=msg.FileComment(&fileInfo)
+		comment := msg.FileComment(&fileInfo)
 		if fileInfo.URL != "" {
 			// The file already has a URL, either because the origin bridge provided it,
 			// or the file was reuploaded to matterbridge's mediaserver (if enabled).

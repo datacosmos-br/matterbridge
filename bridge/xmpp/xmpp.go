@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/jpillora/backoff"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
@@ -29,10 +30,17 @@ type UploadBufferEntry struct {
 type Bxmpp struct {
 	*bridge.Config
 
-	startTime time.Time
-	xc        *xmpp.Client
-	xmppMap   map[string]string
-	connected bool
+	startTime    time.Time
+	xc           *xmpp.Client
+	xmppMap      map[string]string
+	connected    bool
+	stanzaIDs    *lru.Cache[string, string]     // stanzaID -> ID
+	replyHeaders *lru.Cache[string, xmpp.Reply] // ID -> Reply{stanzaID, to}
+	// XEP-0444 sends a sender's full reaction set each time, so both directions
+	// keep the last known set: the bot's own per target stanza-id, and each
+	// remote user's per target stanza-id and user JID.
+	botReactions  *lru.Cache[string, []string]
+	userReactions *lru.Cache[string, []string]
 	sync.RWMutex
 
 	avatarAvailability map[string]bool
@@ -58,12 +66,36 @@ type Bxmpp struct {
 }
 
 func New(cfg *bridge.Config) bridge.Bridger {
+	stanzaIDs, err := lru.New[string, string](5000)
+	if err != nil {
+		cfg.Log.Fatalf("Could not create LRU cache: %v", err)
+	}
+
+	replyHeaders, err := lru.New[string, xmpp.Reply](5000)
+	if err != nil {
+		cfg.Log.Fatalf("Could not create LRU cache: %v", err)
+	}
+
+	botReactions, err := lru.New[string, []string](5000)
+	if err != nil {
+		cfg.Log.Fatalf("Could not create LRU cache: %v", err)
+	}
+
+	userReactions, err := lru.New[string, []string](5000)
+	if err != nil {
+		cfg.Log.Fatalf("Could not create LRU cache: %v", err)
+	}
+
 	return &Bxmpp{
 		Config:             cfg,
 		xmppMap:            make(map[string]string),
 		avatarAvailability: make(map[string]bool),
 		avatarMap:          make(map[string]string),
 		httpUploadBuffer:   make(map[string]*UploadBufferEntry),
+		stanzaIDs:          stanzaIDs,
+		replyHeaders:       replyHeaders,
+		botReactions:       botReactions,
+		userReactions:      userReactions,
 	}
 }
 
@@ -134,7 +166,7 @@ func (b *Bxmpp) Send(msg config.Message) (string, error) {
 		for _, rmsg := range helper.HandleExtra(&msg, b.General) {
 			b.Log.Debugf("=> Sending attachement message %#v", rmsg)
 			_, err = b.xc.Send(xmpp.Chat{
-				Type:   "groupchat",
+				Type:   chatTypeGroup,
 				Remote: rmsg.Channel + "@" + b.GetString("Muc"),
 				Text:   rmsg.Username + rmsg.Text,
 			})
@@ -149,23 +181,36 @@ func (b *Bxmpp) Send(msg config.Message) (string, error) {
 		}
 	}
 
+	if msg.IsReaction() {
+		return "", b.sendReaction(&msg)
+	}
+
 	// Post normal message, if it's not empty.
 	if msg.Text == "" {
 		return "", nil
 	}
 
+	// XEP-0461: point the reply at the parent's stanza-id when we know it.
+	var reply *xmpp.Reply
+
+	if msg.ParentValid() {
+		if parent, ok := b.replyHeaders.Get(msg.ParentID); ok {
+			reply = &parent
+		}
+	}
+
 	b.Log.Debugf("=> Sending message %#v", msg)
+	// Generate a dummy ID because to avoid collision with other internal messages
+	msgID := xid.New().String()
 	if _, err := b.xc.Send(xmpp.Chat{
-		Type:   "groupchat",
-		Remote: msg.Channel + "@" + b.GetString("Muc"),
-		Text:   msg.Username + msg.Text,
+		Type:     chatTypeGroup,
+		Remote:   msg.Channel + "@" + b.GetString("Muc"),
+		Text:     msg.Username + msg.Text,
+		OriginID: msgID,
+		Reply:    reply,
 	}); err != nil {
 		return "", err
 	}
-
-	// Generate a dummy ID because to avoid collision with other internal messages
-	// However this does not provide proper Edits/Replies integration on XMPP side.
-	msgID := xid.New().String()
 	return msgID, nil
 }
 
@@ -308,58 +353,67 @@ func (b *Bxmpp) handleXMPP() error {
 				continue
 			}
 
-			if v.Type == "groupchat" {
-				b.Log.Debugf("== Receiving %#v", v)
-
-				// Skip invalid messages.
-				if b.skipMessage(v) {
-					continue
-				}
-
-				var event string
-				if strings.Contains(v.Text, "has set the subject to:") {
-					event = config.EventTopicChange
-				}
-
-				available, sok := b.avatarAvailability[v.Remote]
-				avatar := ""
-				if !sok {
-					b.Log.Debugf("Requesting avatar data")
-					b.avatarAvailability[v.Remote] = false
-					b.xc.AvatarRequestData(v.Remote)
-				} else if available {
-					avatar = getAvatar(b.avatarMap, v.Remote, b.General)
-				}
-
-				rnick, rchan := b.parseJID(v.Remote)
-				rmsg := config.Message{
-					Username: rnick,
-					Text:     v.Text,
-					Channel:  rchan,
-					Account:  b.Account,
-					Avatar:   avatar,
-					UserID:   v.Remote,
-					// Here the stanza-id has been set by the server and can be used to provide replies
-					// as explained in XEP-0461 https://xmpp.org/extensions/xep-0461.html#business-id
-					ID:    v.StanzaID.ID,
-					Event: event,
-					Extra: make(map[string][]any),
-				}
-
-				// Check if we have an action event.
-				var ok bool
-				rmsg.Text, ok = b.replaceAction(rmsg.Text)
-				if ok {
-					rmsg.Event = config.EventUserAction
-				}
-
-				if b.handleDownloadFile(&rmsg, &v) {
-					continue
-				}
-				b.Log.Debugf("<= Sending message from %s on %s to gateway", rmsg.Username, b.Account)
-				b.Log.Debugf("<= Message is %#v", rmsg)
-				b.Remote <- rmsg
+			if v.Type != chatTypeGroup {
+				continue
 			}
+
+			b.Log.Debugf("== Receiving %#v", v)
+
+			b.recordStanzaID(v)
+
+			// Skip invalid messages.
+			if b.skipMessage(v) {
+				continue
+			}
+
+			var event string
+			if strings.Contains(v.Text, "has set the subject to:") {
+				event = config.EventTopicChange
+			}
+
+			avatar := b.occupantAvatar(v.Remote)
+
+			rnick, rchan := b.parseJID(v.Remote)
+
+			if v.Reactions != nil {
+				b.relayReactions(v, rnick, rchan, avatar)
+				continue
+			}
+
+			parentID, parentText := b.replyParent(v)
+
+			rmsg := config.Message{
+				Username: rnick,
+				Text:     v.Text,
+				Channel:  rchan,
+				Account:  b.Account,
+				Avatar:   avatar,
+				UserID:   v.Remote,
+				// Here the stanza-id has been set by the server and can be used to provide replies
+				// as explained in XEP-0461 https://xmpp.org/extensions/xep-0461.html#business-id
+				ID:         v.StanzaID.ID,
+				Event:      event,
+				ParentID:   parentID,
+				ParentText: parentText,
+				Extra:      make(map[string][]any),
+			}
+
+			// Check if we have an action event.
+			var ok bool
+
+			rmsg.Text, ok = b.replaceAction(rmsg.Text)
+			if ok {
+				rmsg.Event = config.EventUserAction
+			}
+
+			if b.handleDownloadFile(&rmsg, &v) {
+				continue
+			}
+
+			b.Log.Debugf("<= Sending message from %s on %s to gateway", rmsg.Username, b.Account)
+			b.Log.Debugf("<= Message is %#v", rmsg)
+
+			b.Remote <- rmsg
 		case xmpp.AvatarData:
 			b.handleDownloadAvatar(v)
 			b.avatarAvailability[v.From] = true
@@ -490,6 +544,29 @@ func isEncrypted(message xmpp.Chat) bool {
 }
 
 // skipMessage skips messages that need to be skipped
+// occupantAvatar returns the avatar URL known for a room occupant, and asks the
+// server for the avatar data the first time the occupant is seen.
+func (b *Bxmpp) occupantAvatar(remote string) string {
+	available, seen := b.avatarAvailability[remote]
+	if !seen {
+		b.Log.Debugf("Requesting avatar data")
+		b.avatarAvailability[remote] = false
+
+		err := b.xc.AvatarRequestData(remote)
+		if err != nil {
+			b.Log.WithError(err).Debugf("Requesting the avatar of %s failed", remote)
+		}
+
+		return ""
+	}
+
+	if !available {
+		return ""
+	}
+
+	return getAvatar(b.avatarMap, remote, b.General)
+}
+
 func (b *Bxmpp) skipMessage(message xmpp.Chat) bool {
 	// skip messages from ourselves
 	rnick, _ := b.parseJID(message.Remote)
@@ -498,7 +575,7 @@ func (b *Bxmpp) skipMessage(message xmpp.Chat) bool {
 	}
 
 	// skip empty messages
-	if message.Text == "" {
+	if message.Text == "" && message.Reactions == nil {
 		return true
 	}
 
