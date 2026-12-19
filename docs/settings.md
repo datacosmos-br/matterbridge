@@ -104,8 +104,10 @@ Slack and Mattermost setups that only use webhooks can't react.
 * On each destination the bot shows one reaction per emoji, however many people used it,
   and removes it when the last of them removes theirs. On WhatsApp the bot can only show
   one reaction per message: the newest one wins.
-* Only reactions on messages bridged since matterbridge started, and among the last 5000
-  messages per gateway, can be bridged.
+* Like edits and deletes, reactions only reach messages in the gateway's message map: the
+  last 5000 messages relayed since matterbridge started, or the messages kept with
+  `PersistentMessageStorePath`. Who used which emoji is only kept in memory, for the last
+  5000 emoji on messages per gateway.
 * On Matrix, a bot reaction sent before a restart can't be removed after it.
 
 Some platforms need extra permissions:
