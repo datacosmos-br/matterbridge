@@ -2,7 +2,10 @@ module github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub
 
 go 1.26.10
 
-require github.com/modelcontextprotocol/go-sdk v1.9.1
+require (
+	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/pelletier/go-toml/v2 v2.2.2
+)
 
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect

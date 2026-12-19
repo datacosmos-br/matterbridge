@@ -20,6 +20,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/admin"
+	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/hubconfig"
 	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/inbox"
 	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mbapi"
 	"github.com/matterbridge-org/matterbridge/contrib/matterbridge-hub/internal/mcpserver"
@@ -32,6 +34,9 @@ type config struct {
 	apiURL   string
 	apiToken string
 	buffer   int
+	// adminToken enables /config and the dashboard; empty means absent.
+	adminToken string
+	configPath string
 }
 
 func main() {
@@ -55,6 +60,14 @@ func run() error {
 		return err
 	}
 
+	// store stays nil without an admin token: the admin routes are absent.
+	var store *hubconfig.Store
+	if cfg.adminToken != "" {
+		if store, err = hubconfig.Open(cfg.configPath); err != nil {
+			return fmt.Errorf("MATTERBRIDGE_HUB_CONFIG: %w", err)
+		}
+	}
+
 	// stdout carries the stdio transport, so logs go to stderr.
 	logger := log.New(os.Stderr, "matterbridge-hub: ", log.LstdFlags)
 
@@ -70,14 +83,27 @@ func run() error {
 		return server.Run(ctx, &mcp.StdioTransport{})
 	}
 
-	// mux is the seam for further HTTP handlers next to /mcp.
+	return serveHTTP(ctx, logger, *httpAddr, newMux(cfg.adminToken, store, logger, server, client, box))
+}
+
+// newMux serves MCP at /mcp and, when an admin token is configured, the
+// admin routes (/, /config, /dash/*).
+func newMux(adminToken string, store *hubconfig.Store, logger *log.Logger, server *mcp.Server, client *mbapi.Client, box *inbox.Inbox) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true},
 	))
 
-	return serveHTTP(ctx, logger, *httpAddr, mux)
+	if store == nil {
+		logger.Print("MATTERBRIDGE_HUB_ADMIN_TOKEN is not set: config API and dashboard are disabled")
+
+		return mux
+	}
+
+	admin.Register(mux, adminToken, store, client, box)
+
+	return mux
 }
 
 func serveHTTP(ctx context.Context, logger *log.Logger, addr string, handler http.Handler) error {
@@ -113,6 +139,13 @@ func loadConfig() (config, error) {
 		apiURL:   strings.TrimSpace(os.Getenv("MATTERBRIDGE_API_URL")),
 		apiToken: os.Getenv("MATTERBRIDGE_API_TOKEN"),
 		buffer:   defaultBuffer,
+
+		adminToken: os.Getenv("MATTERBRIDGE_HUB_ADMIN_TOKEN"),
+		configPath: os.Getenv("MATTERBRIDGE_HUB_CONFIG"),
+	}
+
+	if cfg.adminToken != "" && cfg.configPath == "" {
+		return config{}, errors.New("MATTERBRIDGE_HUB_CONFIG is required when MATTERBRIDGE_HUB_ADMIN_TOKEN is set (absolute path of matterbridge.toml)")
 	}
 
 	if cfg.apiURL == "" {
