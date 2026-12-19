@@ -1,6 +1,6 @@
 # Plans Hub
 
-Plans for the datacosmos-br fork. The execution record lives in beads (epic `matterbridge-9qn`).
+Plans for the datacosmos-br fork. The execution record lives in beads (epic `matterbridge-d8u`, operated through the unified Gas City city at `~/gc`); `matterbridge-9qn` is the historical epic of the November plan and does not exist in the current database.
 
 | Plan | Status |
 |------|--------|

@@ -38,7 +38,8 @@ F2 executada em 18/12/2026 até o limite local: tip revalidada (`make check`
 exit 0 em `ff6e5bdf`), `.24/.25/.26` marcados `blocked` + label `human` (nada
 além do epic em `bd ready`), chart validado por `helm lint`/`helm template`,
 smoke real do binário (SIGTERM -> `Shutdown complete`, exit 0) e tracker com
-`sync.remote=origin`; o primeiro push do tracker aguarda autorização explícita.
+`sync.remote=origin`, publicado em `origin` (`refs/dolt/data`) e registrado como
+rig `matterbridge` na cidade unificada do Gas City (`~/gc`).
 
 Próximo comando exato (quando o operador desbloquear):
 
@@ -83,8 +84,9 @@ bloqueados: `.24`, `.25`, `.26`.
   `.beads/config.yaml` mantém o tracker no DB do projeto.
 - `bd config list` mostra `sync.remote = upstream` no config do DB, enquanto o
   `.beads/config.yaml` aponta `origin` (`d4cb7de8`; antes a URL
-  `git+ssh://git@github.com/datacosmos-br/matterbridge`). Nenhum `bd dolt push`
-  foi feito; o primeiro push do tracker aguarda autorização do operador.
+  `git+ssh://git@github.com/datacosmos-br/matterbridge`). O tracker foi publicado
+  com `bd dolt push` em 19/12/2026 (`refs/dolt/data` em `origin`), após a ordem
+  do operador de nunca ficar só local.
 - Fechamento (18/12/2026): `bd config get sync.remote` e `bd config get
   routing.mode` provam que o `config.yaml` tem precedência sobre a camada
   `database`; o remoto Dolt é `origin` para `datacosmos-br/matterbridge`. O
