@@ -29,7 +29,14 @@ type API struct {
 	*bridge.Config
 	mrouter *melody.Melody
 	echo    *echo.Echo
+
+	// streams holds one queue per connected /api/stream client; Send
+	// broadcasts to every queue instead of clients competing for Messages.
+	streams map[chan []byte]struct{}
 }
+
+// streamQueueSize bounds the messages waiting for one slow /api/stream client.
+const streamQueueSize = 100
 
 type Message struct {
 	Text     string `json:"text"`
@@ -138,6 +145,15 @@ func (b *API) Send(msg config.Message) (string, error) {
 	if err != nil {
 		b.Log.Errorf("failed to encode message  '%s'", msg)
 	}
+
+	for queue := range b.streams {
+		select {
+		case queue <- data:
+		default:
+			b.Log.Warnf("dropping message from %s for a slow stream client", msg.Username)
+		}
+	}
+
 	_ = b.mrouter.Broadcast(data)
 	return "", nil
 }
@@ -216,27 +232,55 @@ func (b *API) getGreeting() config.Message {
 func (b *API) handleStream(c echo.Context) error {
 	c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	c.Response().WriteHeader(http.StatusOK)
+
 	greet := b.getGreeting()
 	if err := json.NewEncoder(c.Response()).Encode(greet); err != nil {
 		return err
 	}
+
 	c.Response().Flush()
+
+	queue := b.subscribe()
+	defer b.unsubscribe(queue)
+
 	for {
 		select {
-		// TODO: this causes issues, messages should be broadcasted to all connected clients
-		default:
-			msg := b.Messages.Dequeue()
-			if msg != nil {
-				if err := json.NewEncoder(c.Response()).Encode(msg); err != nil {
-					return err
-				}
-				c.Response().Flush()
+		case data := <-queue:
+			_, err := c.Response().Write(append(data, '\n'))
+			if err != nil {
+				return err
 			}
-			time.Sleep(100 * time.Millisecond)
+
+			c.Response().Flush()
 		case <-c.Request().Context().Done():
 			return nil
 		}
 	}
+}
+
+// subscribe registers a queue that receives every message, JSON encoded,
+// sent after it.
+func (b *API) subscribe() chan []byte {
+	queue := make(chan []byte, streamQueueSize)
+
+	b.Lock()
+	defer b.Unlock()
+
+	if b.streams == nil {
+		b.streams = make(map[chan []byte]struct{})
+	}
+
+	b.streams[queue] = struct{}{}
+
+	return queue
+}
+
+// unsubscribe stops delivering messages to queue.
+func (b *API) unsubscribe(queue chan []byte) {
+	b.Lock()
+	defer b.Unlock()
+
+	delete(b.streams, queue)
 }
 
 func (b *API) handleWebsocketMessage(message config.Message, s *melody.Session) {

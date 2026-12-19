@@ -82,6 +82,10 @@
 
 ## Bugfixes
 
+- api
+  - every `/api/stream` client now receives every message; before, connected clients took turns
+    on one shared buffer and each saw only part of the traffic, and a stream emptied the buffer
+    read by `/api/messages`
 - general
   - `ReplaceMessages`, `ReplaceNicks` and `ExtractNicks` no longer log an error for every message
     when they are not configured, and a malformed inner entry is now rejected instead of being
