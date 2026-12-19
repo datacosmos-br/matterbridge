@@ -130,6 +130,7 @@ func (gw *Gateway) handleFiles(msg *config.Message) {
 			gw.logger.Debugf("Sanitized too long filename to %s", fi.Name)
 		}
 
+		sanitizedFiles = append(sanitizedFiles, fi)
 	}
 
 	msg.Extra["file"] = sanitizedFiles
