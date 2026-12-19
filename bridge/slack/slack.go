@@ -335,6 +335,11 @@ func (b *Bslack) sendAPI(msg config.Message) (string, error) {
 		return "", nil
 	}
 
+	// Reactions target an existing message and create no message of their own.
+	if msg.Event == config.EventReaction {
+		return "", b.addReaction(&msg, channelInfo)
+	}
+
 	var handled bool
 
 	// Handle topic/purpose updates.
@@ -435,6 +440,26 @@ func (b *Bslack) handleTopicOrPurpose(msg *config.Message, channelInfo *slack.Ch
 
 	// Swallow message as handled no-op.
 	return true, nil
+}
+
+// addReaction places each reaction of msg on its target message.
+func (b *Bslack) addReaction(msg *config.Message, channelInfo *slack.Channel) error {
+	if msg.ParentID == "" {
+		return nil
+	}
+
+	for _, reaction := range msg.Reactions {
+		err := b.sc.AddReaction(unicodeToSlackReaction(reaction), slack.ItemRef{
+			Channel:   channelInfo.ID,
+			Timestamp: msg.ParentID,
+		})
+		if err != nil {
+			b.Log.Errorf("Failed to add reaction %q to %s: %v", reaction, msg.ParentID, err)
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (b *Bslack) deleteMessage(msg *config.Message, channelInfo *slack.Channel) (bool, error) {

@@ -137,6 +137,12 @@ func (b *Bslack) handleInnerEventEAPI(ievt slackevents.EventsAPIInnerEvent, mess
 		}
 		messages <- rmsg
 
+	case *slackevents.ReactionAddedEvent:
+		rmsg := b.handleReactionEvent(ev.User, ev.Reaction, ev.Item.Channel, ev.Item.Timestamp)
+		if rmsg != nil {
+			messages <- rmsg
+		}
+
 	case *slackevents.MemberJoinedChannelEvent:
 		b.Log.Debugf("user %q joined to channel %q", ev.User, ev.Channel)
 		// data in event contains only IDs
@@ -196,6 +202,12 @@ func (b *Bslack) handleSlackClientRTM(messages chan *config.Message) {
 			}
 			messages <- rmsg
 
+		case *slack.ReactionAddedEvent:
+			rmsg := b.handleReactionEvent(ev.User, ev.Reaction, ev.Item.Channel, ev.Item.Timestamp)
+			if rmsg != nil {
+				messages <- rmsg
+			}
+
 		case *slack.ChannelJoinedEvent:
 			// When we join a channel we update the full list of users as
 			// well as the information for the channel that we joined as this
@@ -224,6 +236,43 @@ func (b *Bslack) handleSlackClientRTM(messages chan *config.Message) {
 			b.Log.Debugf("Unhandled incoming event: %T", ev)
 		}
 	}
+}
+
+// handleReactionEvent shapes a Slack reaction into a gateway message, or nil
+// when its channel is unknown.
+func (b *Bslack) handleReactionEvent(userID, reaction, channelID, timestamp string) *config.Message {
+	// Do not relay our own reactions: they are the echo of a bridged one.
+	if userID == b.actingUserID {
+		return nil
+	}
+
+	channel, err := b.channels.getChannelByID(channelID)
+	if err != nil {
+		b.Log.Debugf("Ignoring reaction on unknown channel %s: %v", channelID, err)
+		return nil
+	}
+
+	rmsg := &config.Message{
+		Account:   b.Account,
+		Channel:   channel.Name,
+		Event:     config.EventReaction,
+		ParentID:  timestamp,
+		Reactions: []string{slackReactionToUnicode(reaction)},
+		UserID:    userID,
+		Username:  userID,
+	}
+	if b.useChannelID {
+		rmsg.Channel = "ID:" + channel.ID
+	}
+
+	if user := b.users.getUser(userID); user != nil {
+		rmsg.Username = user.Name
+		if user.Profile.DisplayName != "" {
+			rmsg.Username = user.Profile.DisplayName
+		}
+	}
+
+	return rmsg
 }
 
 func (b *Bslack) handleMatterHook(messages chan *config.Message) {

@@ -230,6 +230,7 @@ func (b *Bdiscord) Connect() error {
 	b.c.AddHandler(b.messageCreate)
 	b.c.AddHandler(b.messageTyping)
 	b.c.AddHandler(b.messageUpdate)
+	b.c.AddHandler(b.messageReactionAdd)
 	b.c.AddHandler(b.messageDelete)
 	b.c.AddHandler(b.messageDeleteBulk)
 	b.c.AddHandler(b.memberAdd)
@@ -275,6 +276,11 @@ func (b *Bdiscord) Send(msg config.Message) (string, error) {
 		return "", b.deleteMessage(msg.Channel, channelID, msg.ID)
 	}
 
+	// Reaction: place it on the relayed message, no message is created.
+	if msg.Event == config.EventReaction {
+		return "", b.sendReaction(channelID, msg.ParentID, msg.Reactions)
+	}
+
 	// Make a action /me of the message
 	if msg.Event == config.EventUserAction {
 		msg.Text = "_" + msg.Text + "_"
@@ -292,6 +298,22 @@ func (b *Bdiscord) Send(msg config.Message) (string, error) {
 	}
 
 	return b.handleEventBotUser(&msg, channelID)
+}
+
+// sendReaction places each reaction on the message parentID of channelID.
+func (b *Bdiscord) sendReaction(channelID, parentID string, reactions []string) error {
+	if parentID == "" {
+		return nil
+	}
+
+	for _, reaction := range reactions {
+		err := b.c.MessageReactionAdd(channelID, parentID, reaction)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // handleEventDirect handles events via the bot user

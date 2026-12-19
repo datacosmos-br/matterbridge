@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/binary/proto"
 	"go.mau.fi/whatsmeow/proto/waCommon"
@@ -224,6 +225,45 @@ func (b *Bwhatsapp) getNewReplyContext(parentID string) (*proto.ContextInfo, err
 	}
 
 	return ctx, nil
+}
+
+// reactionTarget returns the author and the message ID a reaction on parentID
+// targets.
+func (b *Bwhatsapp) reactionTarget(parentID string) (types.JID, types.MessageID, error) {
+	if parentID == "" {
+		return types.JID{}, "", errReactionWithoutMessage
+	}
+
+	replyInfo, err := b.parseMessageID(parentID)
+	if err != nil {
+		return types.JID{}, "", err
+	}
+
+	if replyInfo.MessageID == "" {
+		return types.JID{}, "", errReactionWithoutMessage
+	}
+
+	return replyInfo.Sender, replyInfo.MessageID, nil
+}
+
+// sendReaction places each reaction of msg on the message it targets. A
+// reaction has no message ID of its own, so it returns "".
+func (b *Bwhatsapp) sendReaction(chat types.JID, msg config.Message) (string, error) {
+	sender, messageID, err := b.reactionTarget(msg.ParentID)
+	if err != nil {
+		return "", err
+	}
+
+	for _, reaction := range msg.Reactions {
+		message := b.wc.BuildReaction(chat, sender, messageID, reaction)
+
+		_, err := b.wc.SendMessage(context.Background(), chat, message, whatsmeow.SendRequestExtra{ID: b.wc.GenerateMessageID()})
+		if err != nil {
+			return "", err
+		}
+	}
+
+	return "", nil
 }
 
 func (b *Bwhatsapp) parseMessageID(id string) (*Replyable, error) {

@@ -139,7 +139,7 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 	}
 }
 
-// handleReactionMessage relays a WhatsApp reaction as a reply to the reacted message.
+// handleReactionMessage relays a WhatsApp reaction to the reacted message.
 func (b *Bwhatsapp) handleReactionMessage(msg *events.Message) {
 	reaction := msg.Message.GetReactionMessage()
 	if reaction.GetText() == "" {
@@ -160,13 +160,13 @@ func (b *Bwhatsapp) handleReactionMessage(msg *events.Message) {
 		UserID:    b.senderUser(senderJID).String(),
 		Username:  b.getSenderName(msg.Info),
 		Avatar:    b.userAvatars[b.senderUser(senderJID).String()],
-		Text:      "reacted with " + reaction.GetText(),
 		Channel:   msg.Info.Chat.String(),
 		Account:   b.Account,
 		Protocol:  b.Protocol,
 		Timestamp: msg.Info.Timestamp,
-		ID:        getMessageIdFormat(senderJID, msg.Info.ID),
+		Event:     config.EventReaction,
 		ParentID:  parentID,
+		Reactions: []string{reaction.GetText()},
 		Extra:     make(map[string][]any),
 	}
 

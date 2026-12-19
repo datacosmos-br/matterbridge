@@ -7,10 +7,35 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kyokomi/emoji/v2"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/sirupsen/logrus"
 	"github.com/slack-go/slack"
 )
+
+// slackReactionToUnicode converts a Slack emoji name (e.g. "thumbsup") into
+// its unicode emoji, keeping unknown names as :name:. Skin tone suffixes are
+// dropped: the bridged emoji carries no variation.
+func slackReactionToUnicode(name string) string {
+	name, _, _ = strings.Cut(name, "::")
+
+	code := ":" + name + ":"
+	if unicode, ok := emoji.CodeMap()[code]; ok {
+		return unicode
+	}
+
+	return code
+}
+
+// unicodeToSlackReaction converts a unicode emoji into a Slack emoji name,
+// falling back to the bare reaction when it is unknown.
+func unicodeToSlackReaction(reaction string) string {
+	if names, ok := emoji.RevCodeMap()[reaction]; ok && len(names) > 0 {
+		return strings.Trim(names[0], ":")
+	}
+
+	return strings.Trim(reaction, ":")
+}
 
 // populateReceivedMessage shapes the initial Matterbridge message that we will forward to the
 // router before we apply message-dependent modifications.

@@ -20,7 +20,7 @@ implemented somewhere in the bridge, not that every path works.
 | Bridge | Reply | File | Delete | Threads | Captions | Reactions | Tests |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | api | – | ✓ | ✓ | – | – | – | – |
-| discord | ✓ | ✓ | ✓ | ✓ | – | – | ✓ |
+| discord | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
 | fluxer | ✓ | ✓ | ✓ | ✓ | – | – | – |
 | irc | – | ✓ | ✓ | ✓ | ✓ | – | ✓ |
 | mastodon | ✓ | ✓ | ✓ | – | – | – | – |
@@ -30,7 +30,7 @@ implemented somewhere in the bridge, not that every path works.
 | mumble | – | ✓ | – | – | – | – | – |
 | nctalk | – | ✓ | ✓ | – | – | – | – |
 | rocketchat | – | ✓ | ✓ | – | – | – | – |
-| slack | ✓ | ✓ | ✓ | ✓ | – | – | ✓ |
+| slack | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
 | sshchat | – | ✓ | ✓ | – | – | – | – |
 | stoat | – | ✓ | ✓ | – | – | – | – |
 | telegram | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
@@ -43,8 +43,10 @@ implemented somewhere in the bridge, not that every path works.
 
 - **Edit protocol**: absent everywhere; needs a gateway event before any bridge
   can support it.
-- **Reactions**: only mattermost and whatsappmulti; upstream PR #189 (Reactions)
-  is still open.
+- **Reactions**: the gateway relays `EventReaction` to bridges that declare
+  `bridgemap.ReactionSupport` (discord, slack, whatsappmulti, mattermost on the
+  receive side). Reaction removals are not relayed. Upstream PR #189
+  (Reactions) is still open and only covers XMPP.
 - **Test coverage**: 5 of 19 bridges have unit tests (discord, irc, matrix,
   slack, whatsappmulti).
 - **Reply without `ParentID`**: api, irc, mumble, nctalk, rocketchat, sshchat,

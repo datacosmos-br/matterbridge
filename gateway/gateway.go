@@ -196,6 +196,8 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		}
 	case config.EventUserTyping:
 		break
+	case config.EventReaction: // a reaction targets the message in ParentID and creates no message
+		break
 	case config.EventFileDelete: // exclude file delete event as the msg ID here is the native file ID that needs to be deleted
 		break
 	default:
@@ -239,6 +241,12 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 	// this means that we didn't find it in the cache so set it to a "msg-parent-not-found" constant
 	if msg.ParentID == "" && rmsg.ParentID != "" {
 		msg.ParentID = config.ParentIDNotFound
+	}
+
+	// A reaction without its target message cannot be placed on the other side.
+	if msg.Event == config.EventReaction && msg.ParentID == config.ParentIDNotFound {
+		gw.logger.Debugf("=> Not sending reaction of %s %s to %s (%s): reacted message not found", rmsg.Protocol, rmsg.ParentID, dest.Account, channel.Name)
+		return "", nil
 	}
 
 	drop, err := gw.modifyOutMessageTengo(rmsg, &msg, dest)
@@ -502,7 +510,8 @@ func (gw *Gateway) ignoreTextEmpty(msg *config.Message) bool {
 	if msg.Text != "" {
 		return false
 	}
-	if msg.Event == config.EventUserTyping {
+
+	if msg.Event == config.EventUserTyping || msg.Event == config.EventReaction {
 		return false
 	}
 	// we have an attachment or actual bytes, do not ignore

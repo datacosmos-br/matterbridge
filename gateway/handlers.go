@@ -158,6 +158,13 @@ func (gw *Gateway) skipDest(rmsg *config.Message, dest *bridge.Bridge) bool {
 		}
 	}
 
+	// Reactions are only relayed to bridges that can place them on a message.
+	if rmsg.Event == config.EventReaction {
+		if _, ok := bridgemap.ReactionSupport[dest.Protocol]; !ok {
+			return true
+		}
+	}
+
 	// if we have an attached file, or other info
 	if rmsg.Extra != nil && len(rmsg.Extra[config.EventFileFailureSize]) != 0 && rmsg.Text == "" {
 		return true
@@ -186,9 +193,10 @@ func (gw *Gateway) handleMessage(rmsg *config.Message, dest *bridge.Bridge, cano
 		return brMsgIDs
 	}
 
-	// Get the ID of the parent message in thread
+	// Get the ID of the parent message in thread. A reaction always targets
+	// its parent, whether or not threading is preserved.
 	var canonicalParentMsgID string
-	if rmsg.ParentID != "" && dest.GetBool("PreserveThreading") {
+	if rmsg.ParentID != "" && (dest.GetBool("PreserveThreading") || rmsg.Event == config.EventReaction) {
 		canonicalParentMsgID = gw.FindCanonicalMsgID(rmsg.Protocol, rmsg.ParentID, getChannelID(rmsg))
 	}
 

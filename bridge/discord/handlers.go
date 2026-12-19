@@ -9,6 +9,71 @@ import (
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 )
 
+// messageReactionAdd relays a Discord reaction to the gateway.
+func (b *Bdiscord) messageReactionAdd(s *discordgo.Session, m *discordgo.MessageReactionAdd) {
+	if m.GuildID != b.guildID {
+		b.Log.Debugf("Ignoring messageReactionAdd because it originates from a different guild")
+		return
+	}
+
+	// Do not relay our own reactions: they are the echo of a bridged one.
+	if m.UserID == b.userID {
+		return
+	}
+
+	rmsg := b.reactionMessage(m)
+	if rmsg == nil {
+		b.Log.Debugf("Ignoring reaction on unknown channel %s", m.ChannelID)
+		return
+	}
+
+	b.Log.Debugf("<= Sending message from %s to gateway", b.Account)
+	b.Log.Debugf("<= Message is %#v", rmsg)
+
+	b.Remote <- *rmsg
+}
+
+// reactionMessage converts a Discord reaction into a gateway message, or nil
+// when its channel is unknown.
+func (b *Bdiscord) reactionMessage(m *discordgo.MessageReactionAdd) *config.Message {
+	channel := b.getChannelName(m.ChannelID)
+	if channel == "" {
+		return nil
+	}
+
+	rmsg := &config.Message{
+		Account:   b.Account,
+		Channel:   channel,
+		Event:     config.EventReaction,
+		ParentID:  m.MessageID,
+		Reactions: []string{discordEmojiName(m.Emoji)},
+		UserID:    m.UserID,
+	}
+
+	if m.Member != nil && m.Member.User != nil {
+		rmsg.Username = m.Member.Nick
+		if rmsg.Username == "" {
+			rmsg.Username = getGlobalNick(m.Member.User)
+		}
+	}
+
+	if rmsg.Username == "" {
+		rmsg.Username = m.UserID
+	}
+
+	return rmsg
+}
+
+// discordEmojiName returns the emoji name a bridge can relay. Custom guild
+// emojis have no portable representation, so they become a neutral square.
+func discordEmojiName(e discordgo.Emoji) string {
+	if e.ID != "" || e.Name == "" {
+		return "⬛"
+	}
+
+	return e.Name
+}
+
 func (b *Bdiscord) messageDelete(s *discordgo.Session, m *discordgo.MessageDelete) { //nolint:unparam
 	if m.GuildID != b.guildID {
 		b.Log.Debugf("Ignoring messageDelete because it originates from a different guild")

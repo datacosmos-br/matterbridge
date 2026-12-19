@@ -32,6 +32,7 @@ const (
 	EventUserTyping        = "user_typing"
 	EventGetChannelMembers = "get_channel_members"
 	EventNoticeIRC         = "notice_irc"
+	EventReaction          = "reaction"
 )
 
 const ParentIDNotFound = "msg-parent-not-found"
@@ -50,6 +51,9 @@ type Message struct {
 	Timestamp time.Time `json:"timestamp"`
 	ID        string    `json:"id"`
 	Extra     map[string][]any
+	// Reactions carries the emoji of an EventReaction message. Such a message
+	// reacts to the message in ParentID and has no ID of its own.
+	Reactions []string `json:"reactions"`
 }
 
 func (m Message) ParentNotFound() bool {

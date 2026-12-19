@@ -41,7 +41,7 @@ func (b *recordingBridge) Send(msg config.Message) (string, error) {
 
 	b.sent = append(b.sent, msg)
 
-	if msg.Event == config.EventMsgDelete || msg.ID != "" {
+	if msg.Event != "" || msg.ID != "" {
 		return msg.ID, nil
 	}
 

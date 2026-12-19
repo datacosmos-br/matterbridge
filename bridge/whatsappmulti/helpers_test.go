@@ -292,6 +292,24 @@ func TestGetReactionParentIDUnparsableParticipant(t *testing.T) {
 	assert.Empty(t, parentID)
 }
 
+func TestReactionTarget(t *testing.T) {
+	b := &Bwhatsapp{}
+
+	sender, messageID, err := b.reactionTarget("48777888999@s.whatsapp.net/MSGID")
+	require.NoError(t, err)
+	assert.Equal(t, types.NewJID("48777888999", types.DefaultUserServer), sender)
+	assert.Equal(t, types.MessageID("MSGID"), messageID)
+
+	_, _, err = b.reactionTarget("")
+	require.ErrorIs(t, err, errReactionWithoutMessage)
+
+	_, _, err = b.reactionTarget("48111222333@s.whatsapp.net/")
+	require.ErrorIs(t, err, errReactionWithoutMessage)
+
+	_, _, err = b.reactionTarget("user.abc@s.whatsapp.net/MSGID")
+	require.Error(t, err)
+}
+
 func TestResolveLID(t *testing.T) {
 	lid := types.NewJID("123456789", types.HiddenUserServer)
 	pn := types.NewJID("5511999990000", types.DefaultUserServer)
