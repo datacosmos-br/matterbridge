@@ -51,6 +51,10 @@ httptest (`2f898aad`, make check exit 0).
 Abertos: `.18` testes por bridge (P4).
 
 ## Notas
+- Sync de lanes (18/12/2026): `wip/matterbridge-d8u.17` mergeou `dc/main` `2315c686`
+  com `--no-ff` (`57512b8f`), adotando `.16`/`.17`/`.19` já integrados. Delta
+  mantido: o gateway não registra edit de mensagem desconhecida como mensagem
+  nova (`gateway/router.go`, com teste). `make check` exit 0 no tip.
 - O DB local do beads estava em schema v62 com `routing.contributor` apontando para
   `~/.beads-planning`; escritas eram desviadas para lá. `routing.mode: explicit` no
   `.beads/config.yaml` mantém o tracker no DB do projeto.
