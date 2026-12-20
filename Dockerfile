@@ -1,6 +1,11 @@
-FROM golang:alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:alpine AS builder
 
-RUN apk --no-cache add git gcc musl-dev
+# The builder runs on the native platform; the binary is cross-compiled for the
+# target, so the arm64 image is not built under QEMU.
+ARG TARGETOS
+ARG TARGETARCH
+
+RUN apk --no-cache add git
 
 # allow to cache the go mod download
 COPY go.mod go.sum /go/src/matterbridge/
@@ -11,9 +16,9 @@ RUN cd /go/src/matterbridge && go mod download \
 COPY . /go/src/matterbridge
 
 RUN cd /go/src/matterbridge && \
-    CGO_ENABLED=1 go build -tags goolm -ldflags "-X github.com/matterbridge-org/matterbridge/version.GitHash=$(git log --pretty=format:'%h' -n 1)" -o /bin/matterbridge
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags goolm -ldflags "-X github.com/matterbridge-org/matterbridge/version.GitHash=$(git log --pretty=format:'%h' -n 1)" -o /bin/matterbridge
 RUN cd /go/src/matterbridge/contrib/matterbridge-hub && \
-    CGO_ENABLED=0 go build -o /bin/matterbridge-hub .
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /bin/matterbridge-hub .
 
 FROM alpine
 RUN apk --no-cache add ca-certificates mailcap \
