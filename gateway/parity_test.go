@@ -11,7 +11,6 @@ import (
 // relayed message can be checked per destination.
 const parityConfig = `
 [general]
-%s
 
 [rec.a]
 server=""
@@ -44,7 +43,7 @@ RemoteNickFormat="{NICK}-c"
 // destination: per-bridge nick settings must apply to that copy only, and the
 // text must arrive unchanged everywhere.
 func TestGoldenRelayPerDestination(t *testing.T) {
-	r, recs := newRecordingRouter(t, parityConfig, "")
+	r, recs := newRecordingRouter(t, parityConfig)
 
 	src := recMsg("rec.a", "a", "src-1", "", "hello")
 	src.Username = "user.name"

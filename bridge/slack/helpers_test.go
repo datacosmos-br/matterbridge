@@ -12,40 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReactionConversion(t *testing.T) {
-	assert.Equal(t, "👍", slackReactionToUnicode("thumbsup"))
-	assert.Equal(t, "👍", slackReactionToUnicode("+1"))
-	assert.Equal(t, "👍", slackReactionToUnicode("thumbsup::skin-tone-2"))
-	assert.Equal(t, ":not_an_emoji:", slackReactionToUnicode("not_an_emoji"))
-	assert.Equal(t, "👍", slackReactionToUnicode(unicodeToSlackReaction("👍")))
-}
-
-func TestHandleReactionEvent(t *testing.T) {
-	logger := logrus.New()
-	logger.SetOutput(io.Discard)
-	cfg := &bridge.Config{Bridge: &bridge.Bridge{Log: logrus.NewEntry(logger)}}
-	b := newBridge(cfg)
-	b.channels = &channels{channelsByID: map[string]*slack.Channel{"C1": {
-		GroupConversation: slack.GroupConversation{
-			Conversation: slack.Conversation{ID: "C1"},
-			Name:         "general",
-		},
-	}}}
-	b.users = &users{users: map[string]*slack.User{"U1": {ID: "U1", Name: "alice"}}}
-
-	rmsg := b.handleReactionEvent("U1", "thumbsup", "C1", "TS1")
-	require.NotNil(t, rmsg)
-	assert.Equal(t, config.EventReaction, rmsg.Event)
-	assert.Equal(t, "general", rmsg.Channel)
-	assert.Equal(t, "TS1", rmsg.ParentID)
-	assert.Equal(t, []string{"👍"}, rmsg.Reactions)
-	assert.Equal(t, "alice", rmsg.Username)
-	assert.Empty(t, rmsg.ID)
-
-	// An unknown channel has nowhere to be relayed.
-	assert.Nil(t, b.handleReactionEvent("U1", "thumbsup", "C2", "TS1"))
-}
-
 func TestHandleMessageTagsEdits(t *testing.T) {
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)

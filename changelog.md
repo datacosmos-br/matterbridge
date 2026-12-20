@@ -11,12 +11,24 @@
   - steam protocol has changed profoundly
   - keybase has been removed because we don't have a maintainer for it. See
     [issue #9](https://github.com/matterbridge-org/matterbridge/issues/9)
+- During attachment filename sanitation, extensions are also sanitized
+- Attachment filenames are truncated to 50 characters; an attachment is discarded
+  entirely when its name exceeds 254 bytes, or when the name cannot be shortened before
+  its extension and the part after the last `.` is 49 characters or longer
 - matrix: Change to mautrix.go for the matrix backend. See ([pr #79](https://github.com/matterbridge-org/matterbridge/pull/79)/[issue #60](https://github.com/matterbridge-org/matterbridge/issues/60)
 - xmpp: Initial replies/edits support has been removed, because it was incorrect ([#12](https://github.com/matterbridge-org/matterbridge/pull/12))
 - xmpp: `NoTls` setting has been deprecated; to disable `StartTls` and start a plaintext connection, use `NoStartTls`
 - xmpp: `WebhookURL` for slack-compatible webhooks has been removed (see XMPP docs) ; you can
   open an issue if you'd like to use it again and can document the setup
 - Go required version is now v1.26
+- telegram: The bridge now connects over MTProto, Telegram's client protocol, instead of the
+  Bot API. Every telegram account needs the new `ApiID` and `ApiHash` settings (from
+  <https://my.telegram.org/apps>), and should set `SessionFile` to keep the bot's login between
+  starts. `Token` and channel IDs are unchanged; `UseInsecureURL` no longer has any effect.
+  See "Moving from the old Telegram bridge" in [docs/protocols/telegram](docs/protocols/telegram/README.md).
+- docker: the image runs as the non-root user `10001:10001`; volumes it writes to (for
+  example a WhatsApp `SessionFile`) must be writable by that user. The image also ships
+  `/bin/matterbridge-hub`, the MCP and configuration sidecar from `contrib/matterbridge-hub`
 - `MediaServerUpload` has been deprecated ([#30](https://github.com/matterbridge-org/matterbridge/issues/30)),
   because we don't know how to make it work and were improving those parts of the codebase.
   If you were successfully using it, your feedback is welcome and we may reintroduce it.
@@ -32,12 +44,21 @@
 
 ## New Features
 
+- webhook
+  - new outbound `webhook` bridge: POSTs every gateway message as JSON to a URL, signed per
+    [Standard Webhooks](https://www.standardwebhooks.com/) when `Secret` is set
+- api
+  - messages posted to `/api/message` or the websocket get an `id`; posting the same `id` again
+    edits the relayed copies, and posting it with `"event":"msg_delete"` deletes them
+  - `GET /api/gateways` lists the enabled gateways the API account belongs to, with only
+    gateway, account and channel identifiers ([#212](https://github.com/matterbridge-org/matterbridge/issues/212))
 - general
   - matterbridge output now colors log level for easier log reading ([#25](https://github.com/matterbridge-org/matterbridge/pull/25))
   - new HTTP helpers are common to all bridges, and allow overriding specific settings ([#59](https://github.com/matterbridge-org/matterbridge/pull/59))
   - matterbridge is now built with whatsappmulti backend enabled by default, unless the `nowhatsappmulti` build tag is passed
   - Docker images are now automatically built and published to `ghcr.io/matterbridge-org/matterbridge` ([#86](https://github.com/matterbridge-org/matterbridge/pull/86))
   - matterbridge will now apply a default `RemoteNickFormat` setting of `"[{PROTOCOL}] <{NICK}> "` which may be overridden by individual bridge settings, environment variables, or the `General` section of the config file, fulfilling the enhancement requested at ([#162](https://github.com/matterbridge-org/matterbridge/issues/162))
+  - emoji reactions can now be bridged with the new `Reactions` setting (off by default): in both directions for discord, slack, matrix, mattermost, whatsapp and telegram, and to fluxer and stoat. See the `Reactions` section in [docs/settings.md](docs/settings.md) for the permissions each platform needs.
 - matrix
   - Supports MSC4144/puppeting ([#232](https://github.com/matterbridge-org/matterbridge/pulls/232)). See also [MSC4144](https://github.com/matrix-org/matrix-spec-proposals/pulls/4144). Note that this is useless unless you have a client that can display these. Clients that don't will fall back to displaying e.g. `Nick: msg`.
   - the Viper configuration functions have been updated to defer a panic-handling function instead of deferring their RWMutex RUnlock calls.  This became necessary due to the new "SetVal" function, which may be used to override a configuration setting; this is now the first time a write lock has been used within the config package.  Otherwise, obtaining a write lock could have caused matterbridge to behave as a single-threaded application, due to the numerous RLock calls made from multiple bridges during runtime.
@@ -56,6 +77,7 @@
   - Log message type='error' as warnings for easier debugging ([#173](https://github.com/matterbridge-org/matterbridge/pull/173))
   - Can now upload files from bytes in addition to sharing attachement URLs ([#23](https://github.com/matterbridge-org/matterbridge/pull/23/))
   - Can now receive and download OOB attachments from XMPP channels to share with other bridges ([#23](https://github.com/matterbridge-org/matterbridge/pull/23/))
+  - New setting `SkipEncrypted` to ignore encrypted messages (OTR, PGP, OMEMO) ([#217](https://github.com/matterbridge-org/matterbridge/pull/217/))
 - discord
   - Replies will be included inline ([#124](https://github.com/matterbridge-org/matterbridge/pull/124), thanks @lekoOwO), by default like "(re name: message)". This is useful when bridging to destinations that do not understand replies, but distracting when the destination does. Can be disabled with `QuoteDisable=true` under your `[discord]` config.
   - New setting `EditMaxDays` to ignore edits of older messages. ([#199](https://github.com/matterbridge-org/matterbridge/pull/199))
@@ -65,7 +87,6 @@
 - whatsapp
   - legacy `whatsapp` backend has been deprecated in favor of `whatsappmulti` ([#32](https://github.com/matterbridge-org/matterbridge/issues/32)) ; this is not a breaking change and will not affect your existing settings
   - whatsappmulti: stickers received from WhatsApp are now relayed as `.webp` image attachments
-  - `whatsappmulti` now relays emoji reactions as a reply to the reacted message, with the text "reacted with <emoji>"; removed reactions are not relayed
 - slack
   - added support for using socket mode Events API to receive messages for bridging instead of RTM.
     this allows new slack bridge to be set up using modern slack apps and its tokens; see the slack docs for setup instructions ([#149](https://github.com/matterbridge-org/matterbridge/pull/149)).
@@ -75,9 +96,24 @@
 - stoat
   - Add new Stoat bridge ([#261](https://github.com/matterbridge-org/matterbridge/pull/261))
   - Now includes support for self-hosted Stoat instances ([#265](https://github.com/matterbridge-org/matterbridge/pull/265))
+- telegram
+  - Deleted messages are now bridged in both directions. Telegram tells bots about deletions
+    in supergroups and channels only with the chat's next update.
+  - Strikethrough is now bridged, and nested formatting keeps its place.
 
 ## Bugfixes
 
+- security
+  - update the dependencies govulncheck reports as reachable: golang.org/x/net, golang.org/x/image,
+    echo, klauspost/compress, grpc, the Mattermost public module and slack-go (the API bridge no
+    longer pulls in the unmaintained golang-jwt v3); build with Go 1.26.12 for the net/http and
+    mime/multipart fixes
+- api
+  - every `/api/stream` client now receives every message; before, connected clients took turns
+    on one shared buffer and each saw only part of the traffic, and a stream emptied the buffer
+    read by `/api/messages`. Each client has a queue of 100 messages: while it is full,
+    the oldest queued message is dropped for each new one (logged as a warning). `msg_delete` events
+    are not streamed
 - general
   - `ReplaceMessages`, `ReplaceNicks` and `ExtractNicks` no longer log an error for every message
     when they are not configured, and a malformed inner entry is now rejected instead of being
@@ -132,6 +168,7 @@
 - xmpp: go-xmpp updated to xmppo/go-xmpp v0.3.1
 - whatsapp: whatsmeow updated to v20260722203353 ([#13](https://github.com/matterbridge-org/matterbridge/pull/13) thanks @alvindimas05, [#248](https://github.com/matterbridge-org/matterbridge/pull/248))
 - whatsapp: whatsmeow updated to v20261130232652, fixing the WhatsApp 405 client outdated error ([#281](https://github.com/matterbridge-org/matterbridge/pull/281))
+- telegram: the unmaintained telegram-bot-api fork is replaced by gotd/td v0.166.1
 
 ## Minor changes
 

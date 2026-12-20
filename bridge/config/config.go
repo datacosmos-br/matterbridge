@@ -32,7 +32,8 @@ const (
 	EventUserTyping        = "user_typing"
 	EventGetChannelMembers = "get_channel_members"
 	EventNoticeIRC         = "notice_irc"
-	EventReaction          = "reaction"
+	EventReactionAdd       = "reaction_add"
+	EventReactionRemove    = "reaction_remove"
 	// EventMsgEdit edits the message in ID: Text is the new content and no
 	// new message is created.
 	EventMsgEdit = "msg_edit"
@@ -41,22 +42,20 @@ const (
 const ParentIDNotFound = "msg-parent-not-found"
 
 type Message struct {
-	Text      string    `json:"text"`
-	Channel   string    `json:"channel"`
-	Username  string    `json:"username"`
-	UserID    string    `json:"userid"` // userid on the bridge
-	Avatar    string    `json:"avatar"`
-	Account   string    `json:"account"`
-	Event     string    `json:"event"`
-	Protocol  string    `json:"protocol"`
-	Gateway   string    `json:"gateway"`
-	ParentID  string    `json:"parent_id"`
-	Timestamp time.Time `json:"timestamp"`
-	ID        string    `json:"id"`
-	Extra     map[string][]any
-	// Reactions carries the emoji of an EventReaction message. Such a message
-	// reacts to the message in ParentID and has no ID of its own.
-	Reactions []string `json:"reactions"`
+	Text       string    `json:"text"`
+	Channel    string    `json:"channel"`
+	Username   string    `json:"username"`
+	UserID     string    `json:"userid"` // userid on the bridge
+	Avatar     string    `json:"avatar"`
+	Account    string    `json:"account"`
+	Event      string    `json:"event"`
+	Protocol   string    `json:"protocol"`
+	Gateway    string    `json:"gateway"`
+	ParentID   string    `json:"parent_id"`
+	ParentText string    `json:"parent_text"`
+	Timestamp  time.Time `json:"timestamp"`
+	ID         string    `json:"id"`
+	Extra      map[string][]any
 }
 
 func (m Message) ParentNotFound() bool {
@@ -65,6 +64,11 @@ func (m Message) ParentNotFound() bool {
 
 func (m Message) ParentValid() bool {
 	return m.ParentID != "" && !m.ParentNotFound()
+}
+
+// IsReaction reports whether the message is a reaction being added or removed.
+func (m Message) IsReaction() bool {
+	return m.Event == EventReactionAdd || m.Event == EventReactionRemove
 }
 
 // GetFileInfos extracts typed FileInfo list from the message.
@@ -88,6 +92,17 @@ func (m Message) GetFileInfos(log *logrus.Entry) *[]*FileInfo {
 	}
 
 	return &fileInfos
+}
+
+// FileComment returns the comment of a file attached to this message, or an
+// empty string when it only repeats the message text. Bridges that send the
+// message text separately from its files use it to avoid posting the text twice.
+func (m Message) FileComment(fi *FileInfo) string {
+	if fi.Comment == m.Text {
+		return ""
+	}
+
+	return fi.Comment
 }
 
 // FileInfo is an attachment contained in a message.
@@ -193,6 +208,7 @@ type Protocol struct {
 	PrefixMessagesWithNick bool       // mattemost, slack
 	PreserveThreading      bool       // slack
 	Protocol               string     // all protocols
+	Reactions              bool       // bridges that support reactions
 	QuoteDisable           bool       // telegram,discord
 	QuoteFormat            string     // telegram,discord
 	QuoteLengthLimit       int        // telegram,discord
@@ -211,6 +227,7 @@ type Protocol struct {
 	ShowTopicChange        bool       // slack
 	ShowUserTyping         bool       // slack
 	ShowEmbeds             bool       // discord
+	SkipEncrypted          bool       // xmpp
 	SkipTLSVerify          bool       // IRC, mattermost
 	SkipVersionCheck       bool       // mattermost
 	StripNick              bool       // all protocols
@@ -220,7 +237,7 @@ type Protocol struct {
 	Team                   string     // mattermost
 	TeamID                 string     // msteams
 	TenantID               string     // msteams
-	Token                  string     // slack, discord, api, matrix
+	Token                  string     // slack, discord, api, matrix, stoat
 	Topic                  string     // zulip
 	URL                    string     // mattermost, slack // DEPRECATED
 	UseAPI                 bool       // mattermost, slack
@@ -247,15 +264,6 @@ type Protocol struct {
 	// Seconds during which a delete event echoing a delete sent by the
 	// gateway is dropped (general), see docs/settings.md.
 	DeleteEchoWindow int // general
-	// On-demand group summaries and triage through Dify (general), see docs/dify.md.
-	DifyURL             string // general
-	DifyAPIKey          string // general
-	DifyTriageAPIKey    string // general
-	DifyWorkflowTimeout int    // general, seconds
-	DifySummaryCommand  string // general
-	DifyTriageCommand   string // general
-	DifySummaryMessages int    // general
-	IdentityStorePath   string // general
 }
 
 type ChannelOptions struct {

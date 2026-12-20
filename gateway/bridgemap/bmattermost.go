@@ -8,5 +8,6 @@ import (
 
 func init() {
 	FullMap["mattermost"] = bmattermost.New
+	ReactionSupport["mattermost"] = struct{}{}
 	EditSupport["mattermost"] = struct{}{}
 }

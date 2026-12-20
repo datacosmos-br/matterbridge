@@ -10,11 +10,12 @@ import (
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/stdlib"
+	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/kyokomi/emoji/v2"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
+	"github.com/matterbridge-org/matterbridge/bridge/helper"
 	"github.com/matterbridge-org/matterbridge/gateway/bridgemap"
-	"github.com/matterbridge-org/matterbridge/gateway/dify"
 	"github.com/matterbridge-org/matterbridge/internal"
 	"github.com/sirupsen/logrus"
 )
@@ -31,11 +32,8 @@ type Gateway struct {
 	Name           string
 	messages       messageMap
 
-	// transcript keeps the recent relayed messages for Dify summaries
-	// (nil when DifyURL is unset).
-	transcript *dify.Transcript
-
-	logger *logrus.Entry
+	logger    *logrus.Entry
+	reactions *lru.Cache[string, *reactionState]
 }
 
 // BrMsgID identifies a message relayed to one destination channel.
@@ -144,14 +142,17 @@ func New(rootLogger *logrus.Logger, cfg *config.Gateway, r *Router) (*Gateway, e
 		return nil, fmt.Errorf("gateway %s: %w", cfg.Name, err)
 	}
 
+	reactions, _ := lru.New[string, *reactionState](messageCacheSize)
+
 	gw := &Gateway{
-		Channels: make(map[string]*config.ChannelInfo),
-		Message:  r.Message,
-		Router:   r,
-		Bridges:  make(map[string]*bridge.Bridge),
-		Config:   r.Config,
-		messages: messages,
-		logger:   logger,
+		Channels:  make(map[string]*config.ChannelInfo),
+		Message:   r.Message,
+		Router:    r,
+		Bridges:   make(map[string]*bridge.Bridge),
+		Config:    r.Config,
+		messages:  messages,
+		logger:    logger,
+		reactions: reactions,
 	}
 
 	err = gw.AddConfig(cfg)
@@ -189,6 +190,8 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 	// Too noisy to log like other events
 	debugSendMessage := ""
 
+	var reaction *reactionState
+
 	switch msg.Event {
 	case config.EventNoticeIRC: // Only send irc notices to IRC
 		if dest.Protocol != ircProtocol {
@@ -196,10 +199,33 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		}
 	case config.EventUserTyping:
 		break
-	case config.EventReaction: // a reaction targets the message in ParentID and creates no message
-		break
 	case config.EventFileDelete: // exclude file delete event as the msg ID here is the native file ID that needs to be deleted
 		break
+	case config.EventReactionAdd, config.EventReactionRemove:
+		id, err := gw.reactionDestMsgID(rmsg, canonical, dest, channel)
+		if err != nil {
+			return "", fmt.Errorf("resolve target of %s reaction on %s: %w", rmsg.Protocol, rmsg.ID, err)
+		}
+
+		if id == "" {
+			// The message reacted to is unknown here (or too old to be cached).
+			return "", nil
+		}
+
+		msg.ID = id
+
+		reaction = gw.reactionStateOf(rmsg, false)
+		if reaction == nil {
+			return "", nil
+		}
+
+		msg.Event = reaction.reactionEvent(channel.ID, rmsg.Event)
+		if msg.Event == "" {
+			// The bot's reaction on this channel is already right.
+			return "", nil
+		}
+
+		debugSendMessage = fmt.Sprintf("=> Sending %#v from %s (%s) to %s (%s)", msg, msg.Account, rmsg.Channel, dest.Account, channel.Name)
 	default:
 		debugSendMessage = fmt.Sprintf("=> Sending %#v from %s (%s) to %s (%s)", msg, msg.Account, rmsg.Channel, dest.Account, channel.Name)
 
@@ -250,12 +276,6 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		msg.ParentID = config.ParentIDNotFound
 	}
 
-	// A reaction without its target message cannot be placed on the other side.
-	if msg.Event == config.EventReaction && msg.ParentID == config.ParentIDNotFound {
-		gw.logger.Debugf("=> Not sending reaction of %s %s to %s (%s): reacted message not found", rmsg.Protocol, rmsg.ParentID, dest.Account, channel.Name)
-		return "", nil
-	}
-
 	drop, err := gw.modifyOutMessageTengo(rmsg, &msg, dest)
 	if err != nil {
 		gw.logger.Errorf("modifySendMessageTengo: %s", err)
@@ -287,6 +307,10 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 	mID, err := dest.Send(msg)
 	if err != nil {
 		return mID, err
+	}
+
+	if reaction != nil {
+		reaction.bot[channel.ID] = msg.Event == config.EventReactionAdd
 	}
 
 	// append the message ID (mID) from this bridge (dest) to our brMsgIDs slice
@@ -323,9 +347,9 @@ func (gw *Gateway) sourceMsgID(rmsg *config.Message) *BrMsgID {
 //
 // canonical is the canonicalMsgID of rmsg. When rmsg is the source message
 // (or new), the upstream lookup applies. When rmsg is a relayed copy, the
-// edit or delete targets the other copies of the canonical message; a delete
-// also targets the source message, an edit never does (a bridge cannot edit a
-// message another user posted). A destination without a copy is skipped.
+// edit, delete or reaction targets the other copies of the canonical message;
+// a delete or reaction also targets the source message, an edit never does (a
+// bridge cannot edit a message another user posted). A destination without a copy is skipped.
 func (gw *Gateway) targetMsgID(
 	rmsg *config.Message,
 	canonical string,
@@ -343,7 +367,7 @@ func (gw *Gateway) targetMsgID(
 	}
 
 	if found && source.Protocol == dest.Protocol && source.DestName == dest.Name && source.ChannelID == channel.ID {
-		if rmsg.Event != config.EventMsgDelete {
+		if rmsg.Event != config.EventMsgDelete && !rmsg.IsReaction() {
 			return "", false, nil
 		}
 
@@ -512,13 +536,39 @@ func (gw *Gateway) getDestMsgID(msgID string, dest *bridge.Bridge, channel *conf
 	return ""
 }
 
+// reactionDestMsgID returns the ID on channel of dest of the message a reaction
+// refers to, or "" when that channel has no copy of it. canonical is the
+// canonicalMsgID of rmsg: the reaction can be on the source message or on a
+// relayed copy, and like a delete it reaches every other copy and the source.
+func (gw *Gateway) reactionDestMsgID(
+	rmsg *config.Message,
+	canonical string,
+	dest *bridge.Bridge,
+	channel *config.ChannelInfo,
+) (string, error) {
+	if canonical == "" {
+		return "", nil
+	}
+
+	id, _, err := gw.targetMsgID(rmsg, canonical, dest, channel)
+
+	return id, err
+}
+
+// reactionsEnabled reports whether the bridge supports reactions and has them turned on.
+func reactionsEnabled(br *bridge.Bridge) bool {
+	_, ok := bridgemap.ReactionSupport[br.Protocol]
+
+	return ok && br.GetBool("Reactions")
+}
+
 // ignoreTextEmpty returns true if we need to ignore a message with an empty text.
 func (gw *Gateway) ignoreTextEmpty(msg *config.Message) bool {
 	if msg.Text != "" {
 		return false
 	}
 
-	if msg.Event == config.EventUserTyping || msg.Event == config.EventReaction {
+	if msg.Event == config.EventUserTyping {
 		return false
 	}
 	// we have an attachment or actual bytes, do not ignore
@@ -535,6 +585,10 @@ func (gw *Gateway) ignoreTextEmpty(msg *config.Message) bool {
 func (gw *Gateway) ignoreMessage(msg *config.Message) bool {
 	// if we don't have the bridge, ignore it
 	if _, ok := gw.Bridges[msg.Account]; !ok {
+		return true
+	}
+
+	if msg.IsReaction() && !reactionsEnabled(gw.Bridges[msg.Account]) {
 		return true
 	}
 
@@ -724,6 +778,16 @@ func (gw *Gateway) modifyMessage(msg *config.Message) {
 	emoji.ReplacePadding = ""
 	msg.Text = emoji.Sprint(msg.Text)
 
+	// A reaction's text is the emoji alone; message replacements and nick extraction
+	// are meant for message text and could change it into something else.
+	if msg.IsReaction() {
+		// Custom emoji can't cross platforms and are left empty, so they get dropped.
+		msg.Text, _ = helper.NormalizeEmoji(msg.Text)
+		gw.setGateway(msg)
+
+		return
+	}
+
 	br := gw.Bridges[msg.Account]
 	// loop to replace messages
 	for _, outer := range br.GetStringSlice2D("ReplaceMessages") {
@@ -740,6 +804,10 @@ func (gw *Gateway) modifyMessage(msg *config.Message) {
 
 	gw.handleExtractNicks(msg)
 
+	gw.setGateway(msg)
+}
+
+func (gw *Gateway) setGateway(msg *config.Message) {
 	// messages from api have Gateway specified, don't overwrite
 	if msg.Protocol != apiProtocol {
 		msg.Gateway = gw.Name

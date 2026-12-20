@@ -11,7 +11,6 @@ import (
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -58,42 +57,6 @@ func TestMessageUpdateRelaysEditEvent(t *testing.T) {
 	assert.Equal(t, "msg1", rmsg.ID)
 	assert.Equal(t, "hello edited", rmsg.Text)
 	assert.Empty(t, rmsg.ParentID)
-}
-
-func TestReactionMessage(t *testing.T) {
-	b := &Bdiscord{
-		Config: &bridge.Config{Bridge: &bridge.Bridge{Log: logrus.NewEntry(logrus.New())}},
-		channelInfoMap: map[string]*config.ChannelInfo{
-			testChannelID: {Name: "ID:" + testChannelID},
-		},
-	}
-
-	m := &discordgo.MessageReactionAdd{
-		MessageReaction: &discordgo.MessageReaction{
-			MessageID: "msg1",
-			ChannelID: testChannelID,
-			UserID:    testUserID,
-			Emoji:     discordgo.Emoji{Name: "👍"},
-		},
-		Member: &discordgo.Member{User: &discordgo.User{ID: testUserID, Username: testAuthor}},
-	}
-
-	rmsg := b.reactionMessage(m)
-	require.NotNil(t, rmsg)
-	assert.Equal(t, config.EventReaction, rmsg.Event)
-	assert.Equal(t, "ID:"+testChannelID, rmsg.Channel)
-	assert.Equal(t, "msg1", rmsg.ParentID)
-	assert.Equal(t, []string{"👍"}, rmsg.Reactions)
-	assert.Equal(t, testAuthor, rmsg.Username)
-	assert.Empty(t, rmsg.ID)
-
-	// An unknown channel has nowhere to be relayed.
-	m.ChannelID = "unknown"
-	assert.Nil(t, b.reactionMessage(m))
-
-	// Custom guild emojis have no portable unicode representation.
-	assert.Equal(t, "⬛", discordEmojiName(discordgo.Emoji{ID: "123", Name: "party"}))
-	assert.Equal(t, "🎉", discordEmojiName(discordgo.Emoji{Name: "🎉"}))
 }
 
 func handleEmbed(embed *discordgo.MessageEmbed) string {

@@ -96,10 +96,12 @@ server=""
 func newDeleteRouter(t *testing.T, general string) (*Router, map[string]*recordingBridge) {
 	t.Helper()
 
-	return newRecordingRouter(t, deleteConfig, general)
+	return newRecordingRouter(t, fmt.Sprintf(deleteConfig, general))
 }
 
-func newRecordingRouter(t *testing.T, configTemplate, general string) (*Router, map[string]*recordingBridge) {
+// newRecordingRouter builds a router from cfgText whose "rec" accounts are
+// recording bridges, returned by account.
+func newRecordingRouter(t *testing.T, cfgText string) (*Router, map[string]*recordingBridge) {
 	t.Helper()
 
 	recorders := make(map[string]*recordingBridge)
@@ -113,7 +115,7 @@ func newRecordingRouter(t *testing.T, configTemplate, general string) (*Router, 
 
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	cfg := config.NewConfigFromString(logger, fmt.Appendf(nil, configTemplate, general))
+	cfg := config.NewConfigFromString(logger, []byte(cfgText))
 
 	r, err := NewRouter(logger, cfg, factories)
 	require.NoError(t, err)

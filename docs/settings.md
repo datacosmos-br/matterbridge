@@ -90,6 +90,40 @@ Example:
 `PrefixMessagesWithNick=true`
 
 
+## Reactions
+Bridge emoji reactions on bridged messages. A bridge sends its reactions to other bridges
+only when this is enabled for it, and shows reactions from other bridges only when this is
+enabled for it too.
+
+Supported in both directions by discord, slack, matrix, mattermost, whatsapp and
+telegram. Fluxer and stoat show reactions from other bridges, but their reactions are not
+bridged yet (their libraries don't deliver them). Other bridges never receive reactions.
+Slack and Mattermost setups that only use webhooks can't react.
+
+* Only standard emoji are bridged; custom emoji are dropped.
+* On each destination the bot shows one reaction per emoji, however many people used it,
+  and removes it when the last of them removes theirs. On WhatsApp and Telegram the bot can
+  only show one reaction per message: the newest one wins.
+* Telegram only accepts its own set of reaction emoji; the bot doesn't show others there.
+* Like edits and deletes, reactions only reach messages in the gateway's message map: the
+  last 5000 messages relayed since matterbridge started, or the messages kept with
+  `PersistentMessageStorePath`. Who used which emoji is only kept in memory, for the last
+  5000 emoji on messages per gateway.
+* On Matrix, a bot reaction sent before a restart can't be removed after it.
+
+Some platforms need extra permissions:
+
+* discord: Add Reactions and Read Message History permissions
+* telegram: the bot must be an admin of the chat to see reactions
+* slack: `reactions:read` and `reactions:write` scopes, and the `reaction_added` and
+  `reaction_removed` bot events in socket mode Events API mode
+
+Setting: OPTIONAL, GENERAL \
+Format: boolean \
+Example: enable it
+
+`Reactions=true`
+
 ## RemoteNickFormat 
 Defines how remote users appear on this bridge. \
 The string "{NICK}" (case sensitive) will be replaced by the actual nick / username. \
@@ -326,13 +360,3 @@ Example:
 
 `UserStorePath="/var/lib/matterbridge/users.sqlite"`
 
-## DifyURL, DifyAPIKey, IdentityStorePath, DifyWorkflowTimeout, DifySummaryCommand, DifySummaryMessages
-On-demand group summaries through a Dify workflow, for users linked to a
-corporate user. See [dify.md](dify.md) for every setting, its default, the
-`-identity-link` flag and the workflow contract.
-
-Setting: OPTIONAL, GENERAL \
-Format: string (DifyURL, DifyAPIKey, IdentityStorePath, DifySummaryCommand), integer (DifyWorkflowTimeout in seconds, DifySummaryMessages) \
-Example:
-
-`DifyURL="https://dify.example.com"`

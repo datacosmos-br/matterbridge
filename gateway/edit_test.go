@@ -91,3 +91,13 @@ func TestEditToUnsupportedBridgeIsSkipped(t *testing.T) {
 		require.Empty(t, rec.take())
 	}
 }
+
+// takeOne returns the single message sent to rec and fails otherwise.
+func takeOne(t *testing.T, rec *recordingBridge) config.Message {
+	t.Helper()
+
+	sent := rec.take()
+	require.Len(t, sent, 1)
+
+	return sent[0]
+}

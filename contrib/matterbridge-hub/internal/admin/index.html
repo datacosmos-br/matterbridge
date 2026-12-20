@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>matterbridge-hub</title>
+<style>
+body { font-family: sans-serif; margin: 1rem 2rem; }
+section { margin-bottom: 1.5rem; }
+textarea { width: 100%; height: 24rem; font-family: monospace; }
+#messages li { white-space: pre-wrap; }
+.err { color: #b00; }
+</style>
+</head>
+<body>
+<h1>matterbridge-hub</h1>
+<section><h2>API health</h2><p id="health">loading</p></section>
+<section><h2>Gateways</h2><ul id="gateways"></ul></section>
+<section><h2>Recent messages</h2><ol id="messages"></ol></section>
+<section>
+<h2>Configuration</h2>
+<textarea id="config" spellcheck="false"></textarea>
+<p><button id="save">Save</button> <span id="status"></span></p>
+<p>Secrets are masked; set them through MATTERBRIDGE_* environment variables, never "***".</p>
+</section>
+<script>
+"use strict";
+function token() {
+  var t = sessionStorage.getItem("hubToken");
+  if (!t) {
+    t = window.prompt("matterbridge-hub admin token") || "";
+    sessionStorage.setItem("hubToken", t);
+  }
+  return t;
+}
+function call(method, path, body) {
+  return fetch(path, {method: method, body: body, headers: {"Authorization": "Bearer " + token()}})
+    .then(function (r) {
+      if (r.status === 401) { sessionStorage.removeItem("hubToken"); }
+      return r.json().then(function (data) {
+        if (!r.ok) { throw new Error(data.error || r.statusText); }
+        return data;
+      });
+    });
+}
+function item(parent, text) {
+  var li = document.createElement("li");
+  li.textContent = text;
+  parent.appendChild(li);
+  return li;
+}
+function show(id, text, isError) {
+  var el = document.getElementById(id);
+  el.textContent = text;
+  el.className = isError ? "err" : "";
+}
+function refresh() {
+  call("GET", "/dash/health").then(function (d) { show("health", d.status); },
+    function (e) { show("health", e.message, true); });
+  call("GET", "/dash/gateways").then(function (gws) {
+    var ul = document.getElementById("gateways");
+    ul.replaceChildren();
+    (gws || []).forEach(function (gw) {
+      var li = item(ul, gw.name);
+      var sub = document.createElement("ul");
+      (gw.channels || []).forEach(function (ch) {
+        item(sub, ch.account + " " + ch.channel + " (" + ch.direction + ")");
+      });
+      li.appendChild(sub);
+    });
+  }, function (e) { show("gateways", e.message, true); });
+  call("GET", "/dash/messages?limit=50").then(function (msgs) {
+    var ol = document.getElementById("messages");
+    ol.replaceChildren();
+    (msgs || []).forEach(function (m) {
+      item(ol, "[" + m.timestamp + "] " + m.gateway + " " + m.username + ": " + m.text);
+    });
+  }, function (e) { show("messages", e.message, true); });
+}
+function loadConfig() {
+  call("GET", "/config").then(function (d) { document.getElementById("config").value = d.toml; },
+    function (e) { show("status", e.message, true); });
+}
+document.getElementById("save").addEventListener("click", function () {
+  call("PUT", "/config", document.getElementById("config").value).then(function (d) {
+    show("status", d.restart_required ? "Saved. Restart matterbridge to apply account or gateway changes." : "Saved.");
+  }, function (e) { show("status", e.message, true); });
+});
+refresh();
+loadConfig();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

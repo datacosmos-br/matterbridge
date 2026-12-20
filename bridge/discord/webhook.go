@@ -91,7 +91,7 @@ func (b *Bdiscord) recordWebhookIDs(ids ...string) string {
 }
 
 func (b *Bdiscord) webhookSendTextOnly(msg *config.Message, channelID string, threadID string) (string, error) {
-	msgParts := helper.ClipOrSplitMessage(msg.Text, MessageLength, b.GetString("MessageClipped"), b.GetInt("MessageSplitMaxCount"))
+	msgParts := helper.ClipOrSplitMessage(b.replaceUserMentions(msg.Text), MessageLength, b.GetString("MessageClipped"), b.GetInt("MessageSplitMaxCount"))
 	msgIds := []string{}
 	for _, msgPart := range msgParts {
 		res, err := b.transmitter.Send(
@@ -124,7 +124,9 @@ func (b *Bdiscord) webhookSendFilesOnly(msg *config.Message, channelID string, t
 			ContentType: "",
 			Reader:      bytes.NewReader(*fi.Data),
 		}
-		content := fi.Comment
+		// FileComment compares against the original text, so mentions are
+		// only replaced afterwards.
+		content := b.replaceUserMentions(msg.FileComment(&fi))
 
 		// Keep the resulting ID so the uploaded message can be edited or
 		// deleted through the webhook later.
@@ -224,7 +226,7 @@ func (b *Bdiscord) handleEventWebhook(msg *config.Message, channelID string) (st
 		for i := range msgParts {
 			// In case of split-messages where some parts remain the same (i.e. only a typo-fix in a huge message), this causes some noop-updates.
 			// TODO: Optimize away noop-updates of un-edited messages
-			editErr = b.transmitter.Edit(webhookChannelID, threadID, msgIds[i], &discordgo.WebhookParams{ //nolint:exhaustruct_v5
+			editErr = b.transmitter.Edit(webhookChannelID, threadID, msgIds[i], &discordgo.WebhookParams{
 				Content:         msgParts[i],
 				Username:        msg.Username,
 				AllowedMentions: b.getAllowedMentions(),
@@ -240,7 +242,6 @@ func (b *Bdiscord) handleEventWebhook(msg *config.Message, channelID string) (st
 	}
 
 	b.Log.Debugf("Processing webhook sending for message %#v", msg)
-	msg.Text = b.replaceUserMentions(msg.Text)
 
 	msgID, err := b.webhookSend(msg, webhookChannelID, threadID)
 	if err != nil {
@@ -335,7 +336,7 @@ func (b *Bdiscord) registerChannelWebhooks() ([]string, error) {
 			return nil, fmt.Errorf("%w %#v for channel %#v", errInvalidWebhookURL, channel.Options.WebhookURL, channel.ID)
 		}
 
-		b.transmitter.AddWebhook(channelID, &discordgo.Webhook{ //nolint:exhaustruct_v5
+		b.transmitter.AddWebhook(channelID, &discordgo.Webhook{
 			ID:        whID,
 			Token:     whToken,
 			GuildID:   b.guildID,

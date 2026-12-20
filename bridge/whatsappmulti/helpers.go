@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/binary/proto"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
@@ -227,59 +225,20 @@ func (b *Bwhatsapp) getDevice() (*store.Device, error) {
 	return device, nil
 }
 
-func (b *Bwhatsapp) getNewReplyContext(parentID string) (*proto.ContextInfo, error) {
+func (b *Bwhatsapp) getNewReplyContext(parentID string) (*waE2E.ContextInfo, error) {
 	replyInfo, err := b.parseMessageID(parentID)
 	if err != nil {
 		return nil, err
 	}
 
 	sender := fmt.Sprintf("%s@%s", replyInfo.Sender.User, replyInfo.Sender.Server)
-	ctx := &proto.ContextInfo{
+	ctx := &waE2E.ContextInfo{
 		StanzaID:      &replyInfo.MessageID,
 		Participant:   &sender,
-		QuotedMessage: &proto.Message{Conversation: new("")}, //nolint: staticcheck
+		QuotedMessage: &waE2E.Message{Conversation: new("")},
 	}
 
 	return ctx, nil
-}
-
-// reactionTarget returns the author and the message ID a reaction on parentID
-// targets.
-func (b *Bwhatsapp) reactionTarget(parentID string) (types.JID, types.MessageID, error) {
-	if parentID == "" {
-		return types.JID{}, "", errReactionWithoutMessage
-	}
-
-	replyInfo, err := b.parseMessageID(parentID)
-	if err != nil {
-		return types.JID{}, "", err
-	}
-
-	if replyInfo.MessageID == "" {
-		return types.JID{}, "", errReactionWithoutMessage
-	}
-
-	return replyInfo.Sender, replyInfo.MessageID, nil
-}
-
-// sendReaction places each reaction of msg on the message it targets. A
-// reaction has no message ID of its own, so it returns "".
-func (b *Bwhatsapp) sendReaction(chat types.JID, msg config.Message) (string, error) {
-	sender, messageID, err := b.reactionTarget(msg.ParentID)
-	if err != nil {
-		return "", err
-	}
-
-	for _, reaction := range msg.Reactions {
-		message := b.wc.BuildReaction(chat, sender, messageID, reaction)
-
-		_, err := b.wc.SendMessage(context.Background(), chat, message, whatsmeow.SendRequestExtra{ID: b.wc.GenerateMessageID()})
-		if err != nil {
-			return "", err
-		}
-	}
-
-	return "", nil
 }
 
 // sendEdit replaces the content of messageID in chat with text. An edit
@@ -325,7 +284,7 @@ func (b *Bwhatsapp) parseMessageID(id string) (*Replyable, error) {
 // when ci does not identify a quoted message. The author of the quoted message
 // is only known when WhatsApp sends its participant JID; without it the parent
 // cannot be addressed.
-func getParentIdFromCtx(ci *proto.ContextInfo) string {
+func getParentIdFromCtx(ci *waE2E.ContextInfo) string {
 	if ci.GetStanzaID() == "" || ci.GetParticipant() == "" {
 		return ""
 	}

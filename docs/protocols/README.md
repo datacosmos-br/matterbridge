@@ -73,6 +73,9 @@ Please let us know if you are able to regularly test and maybe maintain a specif
     - [Stoat docs](stoat/)
     - [Stoat settings](stoat/settings.md)
   - Channel format: `channel_id` as seen at the end of URL
+- Webhook (outbound only)
+  - Matterbridge [webhook docs](webhook/)
+  - Channel format: any text, sent as the message `channel`
 - [Telegram](https://telegram.org)
   - Matterbridge docs:
     - [telegram docs](telegram/)

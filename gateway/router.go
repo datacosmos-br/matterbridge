@@ -3,13 +3,14 @@ package gateway
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
-	"github.com/matterbridge-org/matterbridge/gateway/dify"
 	"github.com/matterbridge-org/matterbridge/gateway/samechannel"
 	"github.com/sirupsen/logrus"
 )
@@ -35,9 +36,6 @@ type Router struct {
 	// deleteEchoes holds the "<protocol> <ID>" of the messages the gateways
 	// recently sent a delete for (DeleteEchoWindow).
 	deleteEchoes *expirable.LRU[string, struct{}]
-	// dify answers the Dify commands when DifyURL is set (nil otherwise: no
-	// command is intercepted and nothing is recorded).
-	dify *difyCommands
 
 	logger *logrus.Entry
 }
@@ -68,18 +66,6 @@ func NewRouter(rootLogger *logrus.Logger, cfg config.Config, bridgeMap map[strin
 		return nil, errors.Join(err, r.Close())
 	}
 
-	commands, err := newDifyCommands(&cfg.BridgeValues().General)
-	if err != nil {
-		return nil, errors.Join(err, r.Close())
-	}
-
-	if commands != nil {
-		r.dify = commands
-		for _, gw := range r.Gateways {
-			gw.transcript = dify.NewTranscript(commands.settings.SummaryMessages)
-		}
-	}
-
 	return r, nil
 }
 
@@ -102,13 +88,6 @@ func (r *Router) Close() error {
 		}
 	}
 
-	if r.dify != nil {
-		err := r.dify.identities.Close()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("identity store: %w", err))
-		}
-	}
-
 	return errors.Join(errs...)
 }
 
@@ -126,8 +105,11 @@ func (r *Router) Stop() error {
 			if seen[account] {
 				continue
 			}
+
 			seen[account] = true
-			if err := br.Disconnect(); err != nil {
+
+			err := br.Disconnect()
+			if err != nil {
 				errs = append(errs, fmt.Errorf("gateway %s bridge %s: %w", name, account, err))
 			}
 		}
@@ -270,7 +252,7 @@ func (r *Router) routeMessage(msg config.Message) {
 	// Set message protocol based on the account it came from
 	msg.Protocol = r.getBridge(msg.Account).Protocol
 
-	if r.handleUserPreferences(&msg) || r.handleDifyCommand(&msg) {
+	if r.handleUserPreferences(&msg) {
 		return
 	}
 
@@ -291,13 +273,27 @@ func (r *Router) routeMessage(msg config.Message) {
 
 		msg.Timestamp = time.Now()
 		gw.modifyMessage(&msg)
-		gw.recordTranscript(&msg)
+
+		if msg.IsReaction() {
+			gw.recordReaction(&msg)
+		}
 
 		if !filesHandled {
 			gw.handleFiles(&msg)
 
 			filesHandled = true
 		}
+
+		// modifyMessage may change the text again for each gateway, so each
+		// gateway gets its own file list and the comment copied into it is the
+		// text this gateway sends.
+		out := msg
+		if len(msg.Extra["file"]) > 0 {
+			out.Extra = maps.Clone(msg.Extra)
+			out.Extra["file"] = slices.Clone(msg.Extra["file"])
+		}
+
+		handleFilesComment(&out)
 
 		canonical, err := gw.canonicalMsgID(&msg)
 		if err != nil {
@@ -306,14 +302,14 @@ func (r *Router) routeMessage(msg config.Message) {
 		}
 
 		for _, br := range gw.Bridges {
-			msgIDs = append(msgIDs, gw.handleMessage(&msg, br, canonical)...)
+			msgIDs = append(msgIDs, gw.handleMessage(&out, br, canonical)...)
 		}
 
 		// Only record a message that is unknown both as a source and as a
 		// destination: edits and deletes, from any bridge, keep resolving to
-		// the record of the original message. A reaction or an edit creates no
-		// message.
-		if msg.ID != "" && canonical == "" && msg.Event != config.EventReaction && msg.Event != config.EventMsgEdit {
+		// the record of the original message. A reaction's ID is the message
+		// it refers to, and an edit creates no message.
+		if msg.ID != "" && canonical == "" && !msg.IsReaction() && msg.Event != config.EventMsgEdit {
 			err := gw.messages.add(msg.Protocol+" "+msg.ID, gw.sourceMsgID(&msg), msgIDs)
 			if err != nil {
 				r.logger.Errorf("Storing message map of %s %s failed: %s", msg.Protocol, msg.ID, err)

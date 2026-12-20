@@ -230,12 +230,16 @@ func (b *Bdiscord) Connect() error {
 	b.c.AddHandler(b.messageCreate)
 	b.c.AddHandler(b.messageTyping)
 	b.c.AddHandler(b.messageUpdate)
-	b.c.AddHandler(b.messageReactionAdd)
 	b.c.AddHandler(b.messageDelete)
 	b.c.AddHandler(b.messageDeleteBulk)
 	b.c.AddHandler(b.memberAdd)
 	b.c.AddHandler(b.memberRemove)
 	b.c.AddHandler(b.memberUpdate)
+
+	if b.GetBool("Reactions") {
+		b.c.AddHandler(b.messageReactionAdd)
+		b.c.AddHandler(b.messageReactionRemove)
+	}
 	if b.GetInt("debuglevel") == 1 {
 		b.c.AddHandler(b.messageEvent)
 	}
@@ -276,9 +280,9 @@ func (b *Bdiscord) Send(msg config.Message) (string, error) {
 		return "", b.deleteMessage(msg.Channel, channelID, msg.ID)
 	}
 
-	// Reaction: place it on the relayed message, no message is created.
-	if msg.Event == config.EventReaction {
-		return "", b.sendReaction(channelID, msg.ParentID, msg.Reactions)
+	// Reactions are always sent by the bot, also in webhook mode.
+	if msg.IsReaction() {
+		return "", b.sendReaction(&msg, channelID)
 	}
 
 	// Make a action /me of the message
@@ -300,20 +304,19 @@ func (b *Bdiscord) Send(msg config.Message) (string, error) {
 	return b.handleEventBotUser(&msg, channelID)
 }
 
-// sendReaction places each reaction on the message parentID of channelID.
-func (b *Bdiscord) sendReaction(channelID, parentID string, reactions []string) error {
-	if parentID == "" {
-		return nil
+// sendReaction adds or removes the bot's reaction on a message.
+func (b *Bdiscord) sendReaction(msg *config.Message, channelID string) error {
+	// Discord only knows emoji in their fully qualified form.
+	emojiID := helper.QualifyEmoji(msg.Text)
+
+	// A message split in several parts carries its IDs joined with ";"; react on the first.
+	msgID, _, _ := strings.Cut(msg.ID, ";")
+
+	if msg.Event == config.EventReactionAdd {
+		return b.c.MessageReactionAdd(channelID, msgID, emojiID)
 	}
 
-	for _, reaction := range reactions {
-		err := b.c.MessageReactionAdd(channelID, parentID, reaction)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return b.c.MessageReactionRemove(channelID, msgID, emojiID, "@me")
 }
 
 // handleEventDirect handles events via the bot user
