@@ -34,12 +34,16 @@ Dify) e `.26` (aceite humano upstream) bloqueados no operador. Prioridades:
 - P4: `.3` saneamento do tracker (fechado nesta fase).
 
 ## Cursor
-S1/S2 (19/12/2026): `JoinChannel` aceita JID direto (landed `dfc1187c`) e
-`InventoryFile` grava o inventário durável de grupos/pessoas (landed `baf9bac4`;
-seed de 389 grupos medidos em `~/.local/share/matterbridge/whatsapp-inventory.json`).
-O pareamento WhatsApp está PAUSADO por segurança: um único processo por sessão,
-sem reconexões concorrentes. Próximo: S3 (`*events.HistorySync` em fila
-sequencial com throttle) - código local, sem tocar na conta.
+S1-S3 (19/12/2026): `JoinChannel` aceita JID direto (`dfc1187c`);
+`InventoryFile` grava o inventário durável (`baf9bac4`, seed de 389 grupos em
+`~/.local/share/matterbridge/whatsapp-inventory.json`); `HistoryFile`/
+`HistoryThrottleMS` gravam o HistorySync em JSONL 0600 um a um (`205205b0`),
+sem relayar histórico. Pareamento WhatsApp PAUSADO por segurança: um processo
+por sessão, sem reconexões concorrentes. Sweep: `dc/main` publicado
+(`205205b0`); branches wip `.17/.28/.29` e `upstream/config-stringslice2d-absent-v1`
+podadas (todas contidas em `dc/main`); pendentes com dono: `master` (linha
+histórica), PR #27 (outra sessão) e worktree `mb-merge` (lane ativa alheia).
+Próximo: S4 (gateway dinâmico wildcard/lista) só depois da validação de runtime.
 
 F2 executada em 18/12/2026 até o limite local: tip revalidada (`make check`
 exit 0 em `ff6e5bdf`), `.24/.25/.26` marcados `blocked` + label `human` (nada
