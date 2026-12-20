@@ -44,8 +44,11 @@ JID estável, bloco marcado atômico, `-watch` + `-on-change` para reload
 supervisionado, `29fe0d9e`). Pareamento WhatsApp PAUSADO por segurança: um
 processo por sessão, sem reconexões concorrentes. Sweep: `dc/main` publicado;
 branches wip `.17/.28/.29` e `upstream/config-stringslice2d-absent-v1` podadas
-(todas contidas em `dc/main`); pendentes com dono: `master` (linha histórica),
-PR #27 (outra sessão) e worktree `mb-merge` (lane ativa alheia).
+(todas contidas em `dc/main`); worktree `mb-merge` removido após o pouso.
+Integração F4 (19/12/2026, decisão B do operador): `master` é a linha canônica;
+`dc/main` foi mergeada nela (`--no-ff`, gate `make check` exit 0 em `d49b0cc1`,
+publicada) e depois sincronizada de volta (`da46152c`), com os achados de lint do
+merge corrigidos em `898c1026`; pendente com dono: PR #27 (outra sessão).
 Próximo: S5 (token no keyring + MCP install/active/doctor) exige o deploy do
 ai-hub; S6 (prova ponta a ponta) exige um único pareamento escaneado pelo
 operador.
