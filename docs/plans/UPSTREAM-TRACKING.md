@@ -1,6 +1,6 @@
 # Upstream tracking (datacosmos fork)
 
-State on 2026-12-19. This file is the
+State on 2026-12-20. This file is the
 record of what is still external: branches proposed (or proposable) to
 matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
 
@@ -9,6 +9,10 @@ matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
 - matterbridge-org/matterbridge#270: our first-contact issue (AI usage disclosed).
   A maintainer replied that it "smells automated agent authored". The answer must come
   from a human maintainer of this fork; no upstream PR is opened before upstream agrees.
+- Status 2026-12-20: #270 was **closed on 2026-12-19 13:15Z without an acceptance**. The
+  operator decided on 2026-12-20 to reopen the conversation and prune what is needed.
+  Reopening needs a reply written by the operator (upstream asked for a human answer). The
+  branches below stay until the upstream outcome; none is deleted before it.
 
 ## Branches kept for upstream PRs
 
@@ -50,8 +54,13 @@ Reviewed on 2026-12-19 and not adopted: #135 (conflicts with this fork); skipped
 
 ## Known follow-ups
 
-Reconciled on 2026-12-19 against `dc/main`, which is merged here:
+Reconciled on 2026-12-20 against `dc/main`:
 
+- Integration line: **converged** on 2026-12-20. `dc/main` and `master` are both
+  `6d649b4c`; the image tag must be cut from this tip so it contains `.29-.31`.
+- Dify runtime (matterbridge-d8u.25): **closed as superseded** on 2026-12-19. Embedded
+  Dify was removed (cosmos-main ADR-145); summaries and identity belong to an external
+  agent over the API, webhooks or MCP.
 - Graceful shutdown: **resolved** (`739b3366`, bead matterbridge-d8u.4):
   `matterbridge.go` handles SIGINT/SIGTERM, stops the bridges and closes the
   stores; a local smoke run exits 0 after SIGTERM.
@@ -65,7 +74,8 @@ Reconciled on 2026-12-19 against `dc/main`, which is merged here:
 - Deployment: the Cosmos pilot is described in `docs/deploy/cosmos-pilot/` and
   deployed by cosmos-gitops `manifests/conversation-robot/`; it still needs the
   published image, the Vault secret, an Argo CD application and a WhatsApp
-  session. Tracked in matterbridge-d8u.24; owner: operator.
+  session in the cluster (the local pairing is separate). Tracked in matterbridge-d8u.24;
+  owner: operator.
 - Harvest source: the 42wim-era contributor branches that still had unique
   commits are listed in the legacy record; their commits remain fetchable by SHA
   from the GitHub fork network, and the old fork is frozen as

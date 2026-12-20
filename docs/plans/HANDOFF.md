@@ -1,9 +1,15 @@
 # Handoff: finishing the matterbridge rollout
 
-State on 2026-12-19. This is what a later session (or a person) needs to finish the fork's
+State on 2026-12-20. This is what a later session (or a person) needs to finish the fork's
 rollout for the Cosmos conversation robot and the ai-hub agents. Each item lists who can do it,
 the exact step, and how to check it. Upstream work is tracked separately in
 [UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md).
+
+Update 2026-12-20: `dc/main` and `master` converged at `6d649b4c` (both pushed), so the image
+tag must be cut from that tip, not from an older `master`. The local WhatsApp pairing was
+reported done by the operator; the cluster session (`/data/whatsapp-pilot`, section 3) is still
+pending, and no process was running at the time of this update. The MCP route is still declared
+and disabled (`ai-hub mcp status`); the remaining work is tracked in epic `matterbridge-d8u`.
 
 ## Done and integrated
 
@@ -15,11 +21,9 @@ the exact step, and how to check it. Upstream work is tracked separately in
 | datacosmos-br/matterbridge | #11, #13, #14, #17, #18 | the five copies of upstream PRs that were open on the fork, with their review findings fixed: Telegram over MTProto, reaction bridging, attachment handling, discordgo 0.29.0, XMPP replies and reactions |
 | datacosmos-br/ai-hub | #2841, #2843, #2845 | dormant `matterbridge` MCP route in `config/mcp.yaml`; two red tests on `dev` fixed; the `matterbridge-hub` mise tool (Go backend, installed from source, gated on `MATTERBRIDGE_API_TOKEN`) |
 
-Open: **datacosmos-br/ai-hub#2847**. With #2845 on `dev`, `make setup` fails in CI whenever the
-hub's newest commit is younger than 24 hours, because CI owned no repository and dropped the
-release-quarantine waiver. #2847 fixes that at the source (the Actions repository owner is a
-governed owner, and a governed owner needs no forge account); its `ci` is green. `dev` stays red
-until it merges. The MCP route stays disabled.
+Both ai-hub PRs are now merged: **#2845** (2026-12-19 16:29Z) and **#2847** (2026-12-19 17:41Z,
+merge `6c941128`). The MCP route stays disabled until the deploy provides its two credentials
+and the route is enabled in `src/ai_hub/config/mcp.yaml`, as described in section 4.
 
 ### What changed for operators on 2026-12-19
 
@@ -80,9 +84,9 @@ Check: `kubectl -n conversation-robot get externalsecret matterbridge-env` shows
 
 Promote to dc-prod and dc-control only after dc-dese is accepted, as cosmos-main's AGENTS.md describes.
 
-### 4. Merge ai-hub#2847, then enable the MCP route
+### 4. Enable the MCP route (ai-hub#2845 and #2847 are merged)
 
-1. Merge #2847 (its `ci` is green; it needs the operator's approval). #2845 is already on `dev`.
+1. The hub installer is on `dev`; nothing else is pending on the ai-hub side for the module.
 2. Settled in CI: mise resolves the untagged hub module to a pseudo-version of the newest
    `master` commit, so no module tag is needed.
 3. Once the deploy provides `MATTERBRIDGE_API_URL` (the API bridge's URL, reachable from the
@@ -97,9 +101,10 @@ Check: `ai-hub mcp` lists the `matterbridge` route as available, and an agent ca
 
 ### 5. Upstream (a person only)
 
-Answer matterbridge-org/matterbridge#270 in your own words and, once upstream agrees, open the
-prepared PRs. See [UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md). Upstream does not accept PRs written
-by an LLM and asks for disclosure of any LLM use.
+Reopen matterbridge-org/matterbridge#270 (it was closed on 2026-12-19 without an acceptance)
+in your own words and, once upstream agrees, open the prepared PRs. See
+[UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md). Upstream does not accept PRs written by an LLM
+and asks for disclosure of any LLM use.
 
 ## Not verified anywhere yet
 
