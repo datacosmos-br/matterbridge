@@ -1521,6 +1521,17 @@ SessionFile="session-48111222333.gob"
 # optional (default empty: no inventory is written)
 InventoryFile="/var/lib/matterbridge/whatsapp-inventory.json"
 
+# Sequential history download: messages received from the phone's history sync
+# are stored one by one in this JSONL file (mode 0600) and never relayed to
+# other bridges.
+# optional (default empty: history is not stored)
+HistoryFile="/var/lib/matterbridge/whatsapp-history.jsonl"
+
+# Pause in milliseconds between stored history messages, to load the backlog
+# slowly.
+# optional (default 0: no pause)
+HistoryThrottleMS=50
+
 # If your terminal is white we need to invert QR code in order for it to be scanned properly
 # optional (default false)
 QrOnWhiteTerminal=true
