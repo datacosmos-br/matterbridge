@@ -1,0 +1,70 @@
+# Default values for matterbridge.
+# The image entrypoint reads /etc/matterbridge/matterbridge.toml, a symlink to
+# /matterbridge.toml (see Dockerfile), so the config is mounted there.
+
+image:
+  repository: matterbridge
+  # Defaults to the chart appVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Inline TOML rendered into a ConfigMap. Ignored when existingConfigSecret is
+# set. The api bridge, if used, must bind 0.0.0.0 (not 127.0.0.1).
+config:
+  toml: |
+    [general]
+    # Debug=false
+
+# Name of an existing Secret with a matterbridge.toml key. Takes precedence
+# over config.toml.
+existingConfigSecret: ""
+
+# One replica only: the sqlite stores are single-writer.
+replicaCount: 1
+
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+  existingClaim: ""
+  accessModes:
+    - ReadWriteOnce
+
+service:
+  enabled: true
+  type: ClusterIP
+  port: 4242
+
+# Liveness runs `matterbridge -version` (cheap, no network). Enable the TCP
+# probe only when the api bridge is configured on service.port.
+probes:
+  tcp: false
+
+serviceAccount:
+  create: true
+  name: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

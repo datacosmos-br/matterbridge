@@ -140,8 +140,9 @@ func (b *Bmattermost) handleMatterClient(messages chan *config.Message) {
 		// handle mattermost post properties (override username and attachments)
 		b.handleProps(rmsg, message)
 
-		// create a text for bridges that don't support native editing
+		// an edit carries the ID of the edited message
 		if message.Raw.EventType() == model.WebsocketEventPostEdited && !b.GetBool("EditDisable") {
+			rmsg.Event = config.EventMsgEdit
 			rmsg.Text = message.Text + b.GetString("EditSuffix")
 		}
 

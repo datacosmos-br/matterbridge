@@ -240,6 +240,13 @@ func (gw *Gateway) SendMessage( //nolint:gocyclo,funlen
 		}
 
 		msg.ID = id
+
+		// An edit changes an existing message: without a target there is
+		// nothing to edit on the destination.
+		if rmsg.Event == config.EventMsgEdit && msg.ID == "" {
+			gw.logger.Debugf("=> Not sending edit of %s %s to %s (%s): edited message not found", rmsg.Protocol, rmsg.ID, dest.Account, channel.Name)
+			return "", nil
+		}
 	}
 
 	if dest.Protocol == apiProtocol {
@@ -560,6 +567,7 @@ func (gw *Gateway) ignoreTextEmpty(msg *config.Message) bool {
 	if msg.Text != "" {
 		return false
 	}
+
 	if msg.Event == config.EventUserTyping {
 		return false
 	}

@@ -88,6 +88,13 @@ func (b *Bmsteams) JoinChannel(channel config.ChannelInfo) error {
 
 func (b *Bmsteams) Send(msg config.Message) (string, error) {
 	b.Log.Debugf("=> Receiving %#v", msg)
+
+	// Files are uploaded to the channel files folder and referenced by the
+	// message, see sendFiles.
+	if len(msg.Extra["file"]) > 0 {
+		return b.sendFiles(msg)
+	}
+
 	if msg.ParentValid() {
 		return b.sendReply(msg)
 	}

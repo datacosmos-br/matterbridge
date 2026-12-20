@@ -50,16 +50,23 @@ Reviewed on 2026-12-19 and not adopted: #135 (conflicts with this fork); skipped
 
 ## Known follow-ups
 
-- Graceful shutdown: `matterbridge.go` has no shutdown path, so `Router.Close()` only runs
-  when startup fails; add signal handling (stop bridges, then close stores).
-- Discord: messages sent through a webhook with file uploads cannot be deleted through the
-  webhook, because their IDs are discarded (`webhookSendFilesOnly`).
-- Teams meeting webhook and Google Meet: no consumer; the old scaffolds remain only in
-  `legacy/datacosmos-2026-11`.
-- Deployment: the Cosmos pilot is described in `docs/deploy/cosmos-pilot/` and deployed by
-  cosmos-gitops `manifests/conversation-robot/`; it still needs the published image, the
-  Vault secret, an Argo CD application and a WhatsApp session.
-- Harvest source: the 42wim-era contributor branches that still had unique commits are
-  listed in the legacy record; their commits remain fetchable by SHA from the GitHub fork
-  network, and the old fork is frozen as `legacy/datacosmos-2026-11`
-  (tag `legacy-datacosmos-2026-11-07`).
+Reconciled on 2026-12-19 against `dc/main`, which is merged here:
+
+- Graceful shutdown: **resolved** (`739b3366`, bead matterbridge-d8u.4):
+  `matterbridge.go` handles SIGINT/SIGTERM, stops the bridges and closes the
+  stores; a local smoke run exits 0 after SIGTERM.
+- Discord webhook file uploads: **resolved** (`a6b7f345`, bead
+  matterbridge-d8u.5): `webhookSendFilesOnly` records the message IDs and
+  `deleteMessage` deletes them through the webhook token.
+- Teams meeting webhook and Google Meet: decided 2026-12-18 (bead
+  matterbridge-d8u.6) **not to build for now**. No consumer code exists outside
+  the frozen legacy branch, and both need external credentials (Graph app
+  registration, Google Workspace).
+- Deployment: the Cosmos pilot is described in `docs/deploy/cosmos-pilot/` and
+  deployed by cosmos-gitops `manifests/conversation-robot/`; it still needs the
+  published image, the Vault secret, an Argo CD application and a WhatsApp
+  session. Tracked in matterbridge-d8u.24; owner: operator.
+- Harvest source: the 42wim-era contributor branches that still had unique
+  commits are listed in the legacy record; their commits remain fetchable by SHA
+  from the GitHub fork network, and the old fork is frozen as
+  `legacy/datacosmos-2026-11` (tag `legacy-datacosmos-2026-11-07`).

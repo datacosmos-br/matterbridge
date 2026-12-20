@@ -41,8 +41,8 @@ func (b *Bwhatsapp) handleUserJoin(event *events.GroupInfo) {
 	for _, joinedJid := range event.Join {
 		senderName := b.getSenderNameFromJID(joinedJid)
 
-		rmsg := config.Message{
-			UserID:   joinedJid.String(),
+		rmsg := config.Message{ //nolint:exhaustruct_v5
+			UserID:   b.senderUser(joinedJid).String(),
 			Username: senderName,
 			Channel:  event.JID.String(),
 			Account:  b.Account,
@@ -59,8 +59,8 @@ func (b *Bwhatsapp) handleUserLeave(event *events.GroupInfo) {
 	for _, leftJid := range event.Leave {
 		senderName := b.getSenderNameFromJID(leftJid)
 
-		rmsg := config.Message{
-			UserID:   leftJid.String(),
+		rmsg := config.Message{ //nolint:exhaustruct_v5
+			UserID:   b.senderUser(leftJid).String(),
 			Username: senderName,
 			Channel:  event.JID.String(),
 			Account:  b.Account,
@@ -83,8 +83,8 @@ func (b *Bwhatsapp) handleTopicChange(event *events.GroupInfo) {
 		text = "removed topic"
 	}
 
-	rmsg := config.Message{
-		UserID:   senderJid.String(),
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJid).String(),
 		Username: senderName,
 		Channel:  event.JID.String(),
 		Account:  b.Account,
@@ -103,7 +103,20 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 		return
 	}
 
+	// Status updates are broadcasts, not chat messages: bridging them would
+	// fan a story out to every channel.
+	if message.Info.Chat == types.StatusBroadcastJID {
+		b.Log.Debugf("Ignoring status broadcast message %s", message.Info.ID)
+		return
+	}
+
 	b.Log.Debugf("Receiving message %#v", msg)
+
+	// An edit carries the ID of the edited message and its new content.
+	if message.IsEdit {
+		b.handleEditMessage(message)
+		return
+	}
 
 	switch {
 	case msg.Conversation != nil || msg.ExtendedTextMessage != nil:
@@ -120,9 +133,92 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 		b.handleStickerMessage(message)
 	case msg.GetReactionMessage() != nil:
 		b.handleReaction(message)
-	case msg.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_REVOKE:
+	case pollCreation(msg) != nil:
+		b.handlePollMessage(message)
+	case msg.GetPollUpdateMessage() != nil:
+		// A vote is encrypted with the poll creation secret and has no
+		// meaning on bridges without poll support.
+		b.Log.Debugf("Ignoring poll vote %s", message.Info.ID)
+	case msg.GetProtocolMessage().Type != nil && msg.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_REVOKE:
 		b.handleDelete(message)
 	}
+}
+
+// handleEditMessage relays the new content of an edited message.
+func (b *Bwhatsapp) handleEditMessage(message *events.Message) {
+	text := editText(message.Message)
+	if text == "" {
+		// Edits of media or captions are not bridged: only text has a
+		// portable representation.
+		b.Log.Debugf("Ignoring edit %s without text content", message.Info.ID)
+		return
+	}
+
+	senderJID := message.Info.Sender
+
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
+		Username: b.getSenderName(message.Info),
+		Text:     text,
+		Channel:  message.Info.Chat.String(),
+		Account:  b.Account,
+		Protocol: b.Protocol,
+		Event:    config.EventMsgEdit,
+		ID:       getMessageIdFormat(senderJID, message.Info.ID),
+		Extra:    make(map[string][]any),
+	}
+
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
+		rmsg.Avatar = avatarURL
+	}
+
+	b.Log.Debugf("<= Sending message from %s on %s to gateway", senderJID, b.Account)
+	b.Log.Debugf("<= Message is %#v", rmsg)
+
+	b.Remote <- rmsg
+}
+
+// editText returns the text content of an edited message.
+func editText(msg *waE2E.Message) string {
+	if text := msg.GetConversation(); text != "" {
+		return text
+	}
+
+	return msg.GetExtendedTextMessage().GetText()
+}
+
+// handlePollMessage relays a WhatsApp poll as plain text; votes are not bridged.
+func (b *Bwhatsapp) handlePollMessage(msg *events.Message) {
+	poll := pollCreation(msg.Message)
+	if poll == nil {
+		return
+	}
+
+	senderJID := msg.Info.Sender
+	ci := poll.GetContextInfo()
+
+	if senderJID.IsEmpty() && ci.GetParticipant() != "" {
+		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
+	}
+
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:    b.senderUser(senderJID).String(),
+		Username:  b.getSenderName(msg.Info),
+		Avatar:    b.userAvatars[b.senderUser(senderJID).String()],
+		Text:      pollText(poll),
+		Channel:   msg.Info.Chat.String(),
+		Account:   b.Account,
+		Protocol:  b.Protocol,
+		Timestamp: msg.Info.Timestamp,
+		ID:        getMessageIdFormat(senderJID, msg.Info.ID),
+		ParentID:  getParentIdFromCtx(ci),
+		Extra:     make(map[string][]any),
+	}
+
+	b.Log.Debugf("<= Sending message from %s on %s to gateway", senderJID, b.Account)
+	b.Log.Debugf("<= Message is %#v", rmsg)
+
+	b.Remote <- rmsg
 }
 
 // nolint:funlen
@@ -174,8 +270,8 @@ func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *waE2E.
 		parentID = getParentIdFromCtx(ci)
 	}
 
-	rmsg := config.Message{
-		UserID:   senderJID.String(),
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Text:     text,
 		Channel:  channel.String(),
@@ -186,7 +282,7 @@ func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *waE2E.
 		ParentID: parentID,
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -208,8 +304,8 @@ func (b *Bwhatsapp) handleImageMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{
-		UserID:   senderJID.String(),
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -219,7 +315,7 @@ func (b *Bwhatsapp) handleImageMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -272,8 +368,8 @@ func (b *Bwhatsapp) handleStickerMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{
-		UserID:   senderJID.String(),
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -283,7 +379,7 @@ func (b *Bwhatsapp) handleStickerMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -320,8 +416,8 @@ func (b *Bwhatsapp) handleVideoMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{
-		UserID:   senderJID.String(),
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -331,7 +427,7 @@ func (b *Bwhatsapp) handleVideoMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -387,8 +483,8 @@ func (b *Bwhatsapp) handleAudioMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{
-		UserID:   senderJID.String(),
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -398,7 +494,7 @@ func (b *Bwhatsapp) handleAudioMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 
@@ -445,8 +541,8 @@ func (b *Bwhatsapp) handleDocumentMessage(msg *events.Message) {
 		senderJID = types.NewJID(ci.GetParticipant(), types.DefaultUserServer)
 	}
 
-	rmsg := config.Message{
-		UserID:   senderJID.String(),
+	rmsg := config.Message{ //nolint:exhaustruct_v5
+		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
 		Account:  b.Account,
@@ -456,7 +552,7 @@ func (b *Bwhatsapp) handleDocumentMessage(msg *events.Message) {
 		ParentID: getParentIdFromCtx(ci),
 	}
 
-	if avatarURL, exists := b.userAvatars[senderJID.String()]; exists {
+	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
 		rmsg.Avatar = avatarURL
 	}
 

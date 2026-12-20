@@ -4,8 +4,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/google/gops/agent"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
@@ -25,10 +27,16 @@ var (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run starts the gateways and relays until a termination signal. Its return
+// value is the process exit code.
+func run() int {
 	flag.Parse()
 	if *flagVersion {
 		fmt.Printf("version: %s %s\n", version.Release, version.GitHash)
-		return
+		return 0
 	}
 
 	rootLogger := setupLogger()
@@ -67,12 +75,22 @@ func main() {
 		logger.Fatalf("Starting gateway failed: %s", err)
 	}
 	logger.Printf("Gateway(s) started successfully. Now relaying messages")
-	// matterbridge relays until the process is killed and has no shutdown
-	// path, so r.Close() is not called here: the sqlite stores are WAL
-	// journaled and every write is a committed transaction.
-	select {}
-}
 
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+
+	logger.Printf("Received %s. Shutting down", <-sig)
+
+	err = r.Stop()
+	if err != nil {
+		logger.Errorf("Shutdown failed: %s", err)
+		return 1
+	}
+
+	logger.Printf("Shutdown complete")
+
+	return 0
+}
 func setupLogger() *logrus.Logger {
 	logger := &logrus.Logger{
 		Out: os.Stdout,

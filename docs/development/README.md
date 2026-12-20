@@ -2,6 +2,11 @@
 
 In this folder, you will find information about contributing code to matterbridge.
 
+## Module map
+
+See [module-map.md](module-map.md) (`D-MB-0001`) for what each package is, what it
+does and where its detail is documented.
+
 ## Building from source
 
 See [../compiling.md](../compiling.md).

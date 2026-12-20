@@ -179,6 +179,12 @@ func (b *Bwhatsapp) Disconnect() error {
 func (b *Bwhatsapp) JoinChannel(channel config.ChannelInfo) error {
 	byJid := isGroupJid(channel.Name)
 
+	// A direct chat (self, user or device JID) has nothing to join: WhatsApp
+	// routes messages to it once the session is connected.
+	if isDirectJid(channel.Name) {
+		return nil
+	}
+
 	// verify if we are member of the given group
 	if byJid {
 		gJID, err := types.ParseJID(channel.Name)
@@ -390,6 +396,11 @@ func (b *Bwhatsapp) Send(msg config.Message) (string, error) {
 
 	b.Log.Debugf("=> Receiving %#v", msg)
 
+	// Edit message: ID is the target and Text the new content.
+	if msg.Event == config.EventMsgEdit {
+		return b.sendEdit(groupJID, msg.ID, msg.Text)
+	}
+
 	// Delete message
 	if msg.Event == config.EventMsgDelete {
 		if msg.ID == "" {
@@ -401,17 +412,6 @@ func (b *Bwhatsapp) Send(msg config.Message) (string, error) {
 		_, err := b.wc.RevokeMessage(context.Background(), groupJID, msg.ID)
 
 		return "", err
-	}
-
-	// Edit message
-	if msg.ID != "" {
-		b.Log.Debugf("updating message with id %s", msg.ID)
-
-		if b.GetString("editsuffix") != "" {
-			msg.Text += b.GetString("EditSuffix")
-		} else {
-			msg.Text += " (edited)"
-		}
 	}
 
 	// Handle Upload a file

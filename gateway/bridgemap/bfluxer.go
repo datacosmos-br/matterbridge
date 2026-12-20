@@ -9,4 +9,5 @@ import (
 func init() { //nolint:gochecknoinits
 	FullMap["fluxer"] = bfluxer.New
 	ReactionSupport["fluxer"] = struct{}{}
+	EditSupport["fluxer"] = struct{}{}
 }

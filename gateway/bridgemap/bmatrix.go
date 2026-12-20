@@ -9,4 +9,5 @@ import (
 func init() {
 	FullMap["matrix"] = bmatrix.New
 	ReactionSupport["matrix"] = struct{}{}
+	EditSupport["matrix"] = struct{}{}
 }

@@ -233,3 +233,19 @@ func TestHandleEventWebhookFileCommentWithMention(t *testing.T) {
 		})
 	}
 }
+
+func TestRecordWebhookIDs(t *testing.T) {
+	webhookMessages := newWebhookMessages(t)
+
+	b := new(Bdiscord)
+	b.webhookMessages = webhookMessages
+
+	assert.Equal(t, "1;2", b.recordWebhookIDs("1", "", "2"))
+	assert.True(t, webhookMessages.Contains("1"))
+	assert.True(t, webhookMessages.Contains("2"))
+	assert.False(t, webhookMessages.Contains(""))
+
+	webhookIDs, botIDs := partitionDeleteIDs("1;2", webhookMessages)
+	assert.Equal(t, []string{"1", "2"}, webhookIDs)
+	assert.Empty(t, botIDs)
+}

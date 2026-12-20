@@ -291,3 +291,110 @@ func TestGetReactionParentIDUnparsableParticipant(t *testing.T) {
 	require.ErrorContains(t, err, "failed to parse reacted message author")
 	assert.Empty(t, parentID)
 }
+
+func TestEditText(t *testing.T) {
+	assert.Equal(t, "new", editText(&waE2E.Message{Conversation: new("new")}))
+	assert.Equal(t, "extended", editText(&waE2E.Message{
+		ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: new("extended")},
+	}))
+	assert.Empty(t, editText(&waE2E.Message{}))
+}
+
+func TestResolveLID(t *testing.T) {
+	lid := types.NewJID("123456789", types.HiddenUserServer)
+	pn := types.NewJID("5511999990000", types.DefaultUserServer)
+	pnWithDevice := pn
+	pnWithDevice.Device = 3
+
+	lookup := func(mapped types.JID) func(types.JID) (types.JID, error) {
+		return func(got types.JID) (types.JID, error) {
+			assert.Equal(t, lid, got, "lookup must receive the non-AD LID")
+
+			return mapped, nil
+		}
+	}
+
+	t.Run("phone-number JID is left untouched", func(t *testing.T) {
+		called := false
+
+		got := resolveLID(pn, func(types.JID) (types.JID, error) {
+			called = true
+
+			return types.JID{}, nil //nolint:exhaustruct_v5
+		})
+
+		assert.Equal(t, pn, got)
+		assert.False(t, called, "lookup must not run for a non-LID")
+	})
+
+	t.Run("LID maps to its phone number", func(t *testing.T) {
+		got := resolveLID(lid, lookup(pnWithDevice))
+		assert.Equal(t, pn, got, "device suffix is dropped")
+	})
+
+	t.Run("unmapped LID is kept", func(t *testing.T) {
+		got := resolveLID(lid, func(types.JID) (types.JID, error) {
+			return types.JID{}, errReactionWithoutMessage //nolint:exhaustruct_v5
+		})
+		assert.Equal(t, lid, got)
+	})
+
+	t.Run("empty mapping is kept as LID", func(t *testing.T) {
+		got := resolveLID(lid, lookup(types.JID{})) //nolint:exhaustruct_v5
+		assert.Equal(t, lid, got)
+	})
+}
+
+func TestPollText(t *testing.T) {
+	poll := new(waE2E.PollCreationMessage)
+	poll.Name = new("Lunch?")
+
+	first := new(waE2E.PollCreationMessage_Option)
+	first.OptionName = new("pizza")
+	second := new(waE2E.PollCreationMessage_Option)
+	second.OptionName = new("sushi")
+	poll.Options = []*waE2E.PollCreationMessage_Option{first, second}
+
+	assert.Equal(t, "Poll: Lunch?\n- pizza\n- sushi", pollText(poll))
+}
+
+func TestHandleMessageIgnoresStatusBroadcast(t *testing.T) {
+	b := newTestBridge()
+
+	event := new(events.Message)
+	event.Info.Chat = types.StatusBroadcastJID
+	event.Info.Sender = testPeer
+	event.Message = new(waE2E.Message)
+	event.Message.Conversation = new("status text")
+
+	b.handleMessage(event)
+
+	select {
+	case msg := <-b.Remote:
+		t.Fatalf("status broadcast was relayed: %#v", msg)
+	default:
+	}
+}
+
+func TestJoinChannelAcceptsDirectJIDs(t *testing.T) {
+	b := newTestBridge()
+
+	// Self, user, device and LID chats are joined by the session itself.
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: testOwn.String()}))
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: testPeer.String()}))
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: testPeer.User + ":3@" + testPeer.Server}))
+	assert.NoError(t, b.JoinChannel(config.ChannelInfo{Name: "123456789@lid"}))
+
+	// A group that is not joined still fails with the listing message.
+	err := b.JoinChannel(config.ChannelInfo{Name: testGroup.String()})
+	require.ErrorContains(t, err, "please specify group's JID")
+
+	// A group name resolves against the joined groups.
+	b.joinedGroups = []*types.GroupInfo{{JID: testGroup, GroupName: types.GroupName{Name: "Grupo Teste"}}}
+
+	err = b.JoinChannel(config.ChannelInfo{Name: "Grupo Teste"})
+	require.ErrorContains(t, err, "group name might change")
+
+	err = b.JoinChannel(config.ChannelInfo{Name: "outro nome"})
+	require.ErrorContains(t, err, "please specify group's JID")
+}

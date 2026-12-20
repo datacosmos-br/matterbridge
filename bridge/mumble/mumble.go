@@ -93,6 +93,13 @@ func (b *Bmumble) JoinChannel(channel config.ChannelInfo) error {
 func (b *Bmumble) Send(msg config.Message) (string, error) {
 	// Only process text messages
 	b.Log.Debugf("=> Received local message %#v", msg)
+
+	// Mumble has no message delete operation: a delete cannot be relayed.
+	if msg.Event == config.EventMsgDelete {
+		b.Log.Debugf("Ignoring delete of message %s: Mumble cannot delete messages", msg.ID)
+		return "", nil
+	}
+
 	if msg.Event != "" && msg.Event != config.EventUserAction && msg.Event != config.EventJoinLeave {
 		return "", nil
 	}

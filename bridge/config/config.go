@@ -34,6 +34,9 @@ const (
 	EventNoticeIRC         = "notice_irc"
 	EventReactionAdd       = "reaction_add"
 	EventReactionRemove    = "reaction_remove"
+	// EventMsgEdit edits the message in ID: Text is the new content and no
+	// new message is created.
+	EventMsgEdit = "msg_edit"
 )
 
 const ParentIDNotFound = "msg-parent-not-found"

@@ -9,4 +9,5 @@ import (
 func init() {
 	FullMap["telegram"] = btelegram.New
 	ReactionSupport["telegram"] = struct{}{}
+	EditSupport["telegram"] = struct{}{}
 }

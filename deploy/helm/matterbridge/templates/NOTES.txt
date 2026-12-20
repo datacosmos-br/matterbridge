@@ -1,0 +1,6 @@
+matterbridge {{ .Chart.AppVersion }} installed as {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+Config: {{ if .Values.existingConfigSecret }}Secret {{ .Values.existingConfigSecret }} (key matterbridge.toml){{ else }}ConfigMap {{ include "matterbridge.fullname" . }} (values.config.toml){{ end }} mounted at /matterbridge.toml.
+Data:   {{ if .Values.persistence.enabled }}{{ .Values.persistence.existingClaim | default (include "matterbridge.fullname" .) }} at /var/lib/matterbridge{{ else }}emptyDir (lost on restart){{ end }}.
+
+Remember: one replica only (sqlite single-writer), and the api bridge must bind 0.0.0.0 inside the pod.

@@ -25,3 +25,21 @@ matterbridge.toml
 .DS_Store
 *~
 \#*#
+
+# datacosmos: harness config is owned by ai-hub, never by the project (2026-12-18)
+# Content archived at ~/.local/share/ai-hub/harness-archive/matterbridge/2026-12-18.
+.claude/
+.codex/
+.cursor/
+.agents/
+.opencode/
+
+# Beads / Dolt files (added by bd init)
+*.db
+
+# Gas City: keep the beads team config; Dolt data and runtime state stay local.
+!.beads/
+.beads/*
+!.beads/config.yaml
+!.beads/metadata.json
+!.beads/identity.toml

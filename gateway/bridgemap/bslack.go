@@ -12,4 +12,6 @@ func init() {
 	UserTypingSupport["slack"] = struct{}{}
 	ReactionSupport["slack"] = struct{}{}
 	ReactionSupport["slack-legacy"] = struct{}{}
+	EditSupport["slack"] = struct{}{}
+	EditSupport["slack-legacy"] = struct{}{}
 }

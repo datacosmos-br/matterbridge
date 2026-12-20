@@ -91,6 +91,33 @@ func (r *Router) Close() error {
 	return errors.Join(errs...)
 }
 
+// Stop disconnects every bridge once and then closes the router's stores. Use
+// it for an orderly shutdown after a termination signal: once the bridges are
+// disconnected no message is routed anymore, so Close can release the stores
+// safely.
+func (r *Router) Stop() error {
+	var errs []error
+
+	seen := make(map[string]bool)
+
+	for name, gw := range r.Gateways {
+		for account, br := range gw.Bridges {
+			if seen[account] {
+				continue
+			}
+
+			seen[account] = true
+
+			err := br.Disconnect()
+			if err != nil {
+				errs = append(errs, fmt.Errorf("gateway %s bridge %s: %w", name, account, err))
+			}
+		}
+	}
+
+	return errors.Join(append(errs, r.Close())...)
+}
+
 // Start will connect all gateways belonging to this router and subsequently route messages
 // between them.
 func (r *Router) Start() error {
@@ -281,8 +308,8 @@ func (r *Router) routeMessage(msg config.Message) {
 		// Only record a message that is unknown both as a source and as a
 		// destination: edits and deletes, from any bridge, keep resolving to
 		// the record of the original message. A reaction's ID is the message
-		// it refers to, not a new message.
-		if msg.ID != "" && canonical == "" && !msg.IsReaction() {
+		// it refers to, and an edit creates no message.
+		if msg.ID != "" && canonical == "" && !msg.IsReaction() && msg.Event != config.EventMsgEdit {
 			err := gw.messages.add(msg.Protocol+" "+msg.ID, gw.sourceMsgID(&msg), msgIDs)
 			if err != nil {
 				r.logger.Errorf("Storing message map of %s %s failed: %s", msg.Protocol, msg.ID, err)

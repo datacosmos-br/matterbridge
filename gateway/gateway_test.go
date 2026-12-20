@@ -10,6 +10,7 @@ import (
 	"github.com/matterbridge-org/matterbridge/gateway/bridgemap"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -506,4 +507,20 @@ func BenchmarkTengo(b *testing.B) {
 			return
 		}
 	}
+}
+
+func TestSendMessageDoesNotMutateOriginal(t *testing.T) {
+	r, _ := newDeleteRouter(t, "")
+	gw := r.Gateways["gw"]
+
+	rmsg := recMsg("rec.a", "a", "src-1", "", "hello")
+	before := rmsg
+
+	_, err := gw.SendMessage(&rmsg, gw.Bridges["rec.b"], gw.Channels["brec.b"], "", "")
+	require.NoError(t, err)
+
+	// adbenitez#2044: SendMessage works on a copy, so per-destination
+	// settings (StripNick, RemoteNickFormat, IconURL...) never leak back into
+	// the message other bridges receive.
+	require.Equal(t, before, rmsg)
 }
