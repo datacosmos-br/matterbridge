@@ -34,16 +34,21 @@ Dify) e `.26` (aceite humano upstream) bloqueados no operador. Prioridades:
 - P4: `.3` saneamento do tracker (fechado nesta fase).
 
 ## Cursor
-S1-S3 (19/12/2026): `JoinChannel` aceita JID direto (`dfc1187c`);
+S1-S4 (19/12/2026): `JoinChannel` aceita JID direto (`dfc1187c`);
 `InventoryFile` grava o inventário durável (`baf9bac4`, seed de 389 grupos em
 `~/.local/share/matterbridge/whatsapp-inventory.json`); `HistoryFile`/
 `HistoryThrottleMS` gravam o HistorySync em JSONL 0600 um a um (`205205b0`),
-sem relayar histórico. Pareamento WhatsApp PAUSADO por segurança: um processo
-por sessão, sem reconexões concorrentes. Sweep: `dc/main` publicado
-(`205205b0`); branches wip `.17/.28/.29` e `upstream/config-stringslice2d-absent-v1`
-podadas (todas contidas em `dc/main`); pendentes com dono: `master` (linha
-histórica), PR #27 (outra sessão) e worktree `mb-merge` (lane ativa alheia).
-Próximo: S4 (gateway dinâmico wildcard/lista) só depois da validação de runtime.
+sem relayar histórico; `gateway/configgen` + `cmd/matterbridge-configgen`
+expandem o inventário em um gateway por chat (wildcard/allow-deny, canal API =
+JID estável, bloco marcado atômico, `-watch` + `-on-change` para reload
+supervisionado, `29fe0d9e`). Pareamento WhatsApp PAUSADO por segurança: um
+processo por sessão, sem reconexões concorrentes. Sweep: `dc/main` publicado;
+branches wip `.17/.28/.29` e `upstream/config-stringslice2d-absent-v1` podadas
+(todas contidas em `dc/main`); pendentes com dono: `master` (linha histórica),
+PR #27 (outra sessão) e worktree `mb-merge` (lane ativa alheia).
+Próximo: S5 (token no keyring + MCP install/active/doctor) exige o deploy do
+ai-hub; S6 (prova ponta a ponta) exige um único pareamento escaneado pelo
+operador.
 
 F2 executada em 18/12/2026 até o limite local: tip revalidada (`make check`
 exit 0 em `ff6e5bdf`), `.24/.25/.26` marcados `blocked` + label `human` (nada
