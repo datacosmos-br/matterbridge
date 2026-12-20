@@ -21,7 +21,7 @@ func TestSendFileWithoutURLEmitsTextOnce(t *testing.T) {
 
 	var out bytes.Buffer
 
-	b :=&Bsshchat{
+	b := &Bsshchat{
 		w: nopCloser{&out},
 		Config: &bridge.Config{Bridge: &bridge.Bridge{
 			Log:     logrus.NewEntry(logger),

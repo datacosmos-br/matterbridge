@@ -52,7 +52,7 @@ var redactedEvents = map[string]string{
 	"$stripped": `{"type":"m.reaction","sender":"@ann:example.org","event_id":"$stripped","content":{}}`,
 	"$ours": `{"type":"m.reaction","sender":"@bot:example.org","event_id":"$ours",` +
 		`"content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$message","key":"👍"}}}`,
-	"$text": `{"type":"m.room.message","sender":"@ann:example.org","event_id":"$text","content":{}}`,
+	"$text":      `{"type":"m.room.message","sender":"@ann:example.org","event_id":"$text","content":{}}`,
 	"$encrypted": `{"type":"m.room.encrypted","sender":"@ann:example.org","event_id":"$encrypted","content":{}}`,
 }
 
