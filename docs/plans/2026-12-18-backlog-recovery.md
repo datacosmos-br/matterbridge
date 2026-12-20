@@ -34,6 +34,13 @@ Dify) e `.26` (aceite humano upstream) bloqueados no operador. Prioridades:
 - P4: `.3` saneamento do tracker (fechado nesta fase).
 
 ## Cursor
+S1/S2 (19/12/2026): `JoinChannel` aceita JID direto (landed `dfc1187c`) e
+`InventoryFile` grava o inventário durável de grupos/pessoas (landed `baf9bac4`;
+seed de 389 grupos medidos em `~/.local/share/matterbridge/whatsapp-inventory.json`).
+O pareamento WhatsApp está PAUSADO por segurança: um único processo por sessão,
+sem reconexões concorrentes. Próximo: S3 (`*events.HistorySync` em fila
+sequencial com throttle) - código local, sem tocar na conta.
+
 F2 executada em 18/12/2026 até o limite local: tip revalidada (`make check`
 exit 0 em `ff6e5bdf`), `.24/.25/.26` marcados `blocked` + label `human` (nada
 além do epic em `bd ready`), chart validado por `helm lint`/`helm template`,
