@@ -19,6 +19,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
+const testMessageID = "MSG"
+
 func newReactionTestBridge() (*Bwhatsapp, chan config.Message) {
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
@@ -42,7 +44,7 @@ func newReactionTestBridge() (*Bwhatsapp, chan config.Message) {
 }
 
 func newReaction(emoji string) *events.Message {
-	participant, id, fromMe := "111@s.whatsapp.net", "MSG", false
+	participant, id, fromMe := "111@s.whatsapp.net", testMessageID, false
 
 	var key waCommon.MessageKey
 
@@ -115,17 +117,17 @@ func TestHandleReactionTarget(t *testing.T) {
 	}{
 		"group reaction to the reactor's own message": {
 			chat:     reactionGroupJID,
-			key:      &waCommon.MessageKey{FromMe: new(true), ID: new("MSG")},
+			key:      &waCommon.MessageKey{FromMe: new(true), ID: new(testMessageID)},
 			expected: reactionPeerJID.String() + "/MSG",
 		},
 		"direct chat reaction to a message sent by the bridge": {
 			chat:     reactionPeerJID,
-			key:      &waCommon.MessageKey{FromMe: new(false), ID: new("MSG")},
+			key:      &waCommon.MessageKey{FromMe: new(false), ID: new(testMessageID)},
 			expected: reactionOwnJID.String() + "/MSG",
 		},
 		"group reaction without the reacted message's author": {
 			chat: reactionGroupJID,
-			key:  &waCommon.MessageKey{FromMe: new(false), ID: new("MSG")},
+			key:  &waCommon.MessageKey{FromMe: new(false), ID: new(testMessageID)},
 		},
 	}
 
@@ -158,12 +160,12 @@ func TestSendReactionFailureIsNotRecorded(t *testing.T) {
 	b.botReactions = helper.NewSingleReaction(10)
 	b.wc = whatsmeow.NewClient(&store.Device{ID: &reactionOwnJID}, nil)
 
-	msg := &config.Message{ID: "MSG", Text: "👍", Event: config.EventReactionAdd, Channel: "group@g.us"}
-	target := &Replyable{MessageID: "MSG", Sender: reactionPeerJID}
+	msg := &config.Message{ID: testMessageID, Text: "👍", Event: config.EventReactionAdd, Channel: "group@g.us"}
+	target := &Replyable{MessageID: testMessageID, Sender: reactionPeerJID}
 
 	require.Error(t, b.sendReaction(msg, target), "the client is not connected")
 
-	shown, changed := b.botReactions.Update("MSG", "👍", true)
+	shown, changed := b.botReactions.Update(testMessageID, "👍", true)
 	assert.Equal(t, "👍", shown)
 	assert.True(t, changed, "the reaction was never shown")
 }

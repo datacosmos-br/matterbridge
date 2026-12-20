@@ -11,6 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+const (
+	otherChannel = "other"
+	otherCopyID  = "copy-other"
+)
+
 var reactionTestConfig = []byte(`
 [discord.test]
 server=""
@@ -132,7 +137,7 @@ func TestReactionDestMsgID(t *testing.T) {
 	}{
 		"reaction on the original reaches a copy":        {msg: &onOriginal, dest: slackChannel, want: "copy-slack"},
 		"reaction on a copy reaches the original":        {msg: &onSlackCopy, dest: general, want: testOriginalID},
-		"same protocol, other channel gets its own copy": {msg: &onSlackCopy, dest: other, want: "copy-other"},
+		"same protocol, other channel gets its own copy": {msg: &onSlackCopy, dest: other, want: otherCopyID},
 		"unknown message reaches nothing":                {msg: &unknown, dest: slackChannel, want: ""},
 		"channel with no copy that isn't the origin":     {msg: &onOriginal, dest: gw.Channels["townmattermost.test"], want: ""},
 	}
@@ -283,13 +288,13 @@ var reactionStateTests = map[string][]reactionStep{
 	},
 	"the same user on another bridge is another reactor": {
 		{testSlackAccount, testSlackChannel, testAnn, config.EventReactionAdd, testSlackCopy, []string{sentGeneralAdd, sentOtherAdd}},
-		{testDiscordAccount, "other", testAnn, config.EventReactionAdd, "copy-other", []string{sentSlackAdd}},
+		{testDiscordAccount, otherChannel, testAnn, config.EventReactionAdd, otherCopyID, []string{sentSlackAdd}},
 	},
 	"a user reacting in two channels of one account is tracked per channel": {
 		{testDiscordAccount, testDiscordChannel, testAnn, config.EventReactionAdd, testOriginalID, []string{sentOtherAdd, sentSlackAdd}},
-		{testDiscordAccount, "other", testAnn, config.EventReactionAdd, "copy-other", []string{sentGeneralAdd}},
+		{testDiscordAccount, otherChannel, testAnn, config.EventReactionAdd, otherCopyID, []string{sentGeneralAdd}},
 		// ann still reacts in #general, so only the bot's reaction there goes away.
-		{testDiscordAccount, "other", testAnn, config.EventReactionRemove, "copy-other", []string{sentGeneralRemove}},
+		{testDiscordAccount, otherChannel, testAnn, config.EventReactionRemove, otherCopyID, []string{sentGeneralRemove}},
 	},
 	"unknown removal removes": {
 		{testSlackAccount, testSlackChannel, "dan", config.EventReactionRemove, testSlackCopy, []string{sentGeneralRemove, sentOtherRemove}},
