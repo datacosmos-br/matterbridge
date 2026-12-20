@@ -26,6 +26,10 @@ const (
 	cfgNumber = "Number"
 	// cfgInventoryFile stores the durable chat inventory (JSON) when set.
 	cfgInventoryFile = "InventoryFile"
+	// cfgHistoryFile stores the history backlog (JSONL) when set.
+	cfgHistoryFile = "HistoryFile"
+	// cfgHistoryThrottleMS pauses between stored history messages.
+	cfgHistoryThrottleMS = "HistoryThrottleMS"
 )
 
 // Bwhatsapp Bridge structure keeping all the information needed for relying

@@ -22,6 +22,8 @@ func (b *Bwhatsapp) eventHandler(evt any) {
 		b.handleMessage(e)
 	case *events.GroupInfo:
 		b.handleGroupInfo(e)
+	case *events.HistorySync:
+		b.handleHistorySync(e)
 	}
 }
 
