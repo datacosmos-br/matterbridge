@@ -16,6 +16,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
+const testGroupName = "Grupo Teste"
+
 var (
 	testOwn   = types.NewJID("5511999990000", types.DefaultUserServer)
 	testPeer  = types.NewJID("5511999990001", types.DefaultUserServer)
@@ -408,9 +410,9 @@ func TestJoinChannelAcceptsDirectJIDs(t *testing.T) {
 	require.ErrorContains(t, err, "please specify group's JID")
 
 	// A group name resolves against the joined groups.
-	b.joinedGroups = []*types.GroupInfo{{JID: testGroup, GroupName: types.GroupName{Name: "Grupo Teste"}}}
+	b.joinedGroups = []*types.GroupInfo{{JID: testGroup, GroupName: types.GroupName{Name: testGroupName}}}
 
-	err = b.JoinChannel(config.ChannelInfo{Name: "Grupo Teste"})
+	err = b.JoinChannel(config.ChannelInfo{Name: testGroupName})
 	require.ErrorContains(t, err, "group name might change")
 
 	err = b.JoinChannel(config.ChannelInfo{Name: "outro nome"})

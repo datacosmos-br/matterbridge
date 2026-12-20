@@ -24,6 +24,8 @@ import (
 const (
 	// Account config parameters
 	cfgNumber = "Number"
+	// cfgInventoryFile stores the durable chat inventory (JSON) when set.
+	cfgInventoryFile = "InventoryFile"
 )
 
 // Bwhatsapp Bridge structure keeping all the information needed for relying
@@ -125,6 +127,15 @@ func (b *Bwhatsapp) Connect() error {
 	b.joinedGroups, err = b.wc.GetJoinedGroups(context.Background())
 	if err != nil {
 		return errors.New("failed to get list of joined groups: " + err.Error())
+	}
+
+	if path := b.GetString(cfgInventoryFile); path != "" {
+		inventory, err := writeInventory(path, b.joinedGroups, b.contacts)
+		if err != nil {
+			return fmt.Errorf("write inventory: %w", err)
+		}
+
+		b.Log.Infof("Wrote inventory of %d groups and %d people to %s", len(inventory.Groups), len(inventory.People), path)
 	}
 
 	b.startedAt = time.Now()

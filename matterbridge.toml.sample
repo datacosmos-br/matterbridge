@@ -1515,6 +1515,12 @@ Number="+48111222333"
 # optional (by default the session is stored only in memory, till restarting matterbridge)
 SessionFile="session-48111222333.gob"
 
+# Durable inventory of joined groups and one-to-one contacts, written as JSON
+# (mode 0600) on every connection. It feeds the wildcard or allow/deny
+# selection of relayed chats.
+# optional (default empty: no inventory is written)
+InventoryFile="/var/lib/matterbridge/whatsapp-inventory.json"
+
 # If your terminal is white we need to invert QR code in order for it to be scanned properly
 # optional (default false)
 QrOnWhiteTerminal=true
