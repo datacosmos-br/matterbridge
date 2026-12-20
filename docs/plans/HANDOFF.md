@@ -6,10 +6,10 @@ the exact step, and how to check it. Upstream work is tracked separately in
 [UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md).
 
 Update 2026-12-20: `dc/main` and `master` converged at `6d649b4c` (both pushed), so the image
-tag must be cut from that tip, not from an older `master`. The WhatsApp pairing was reported
-done by the operator; no process was running at the time of this update. The MCP route is still
-declared and disabled (`ai-hub mcp status`); the remaining work is tracked in epic
-`matterbridge-d8u`.
+tag must be cut from that tip, not from an older `master`. The local WhatsApp pairing was
+reported done by the operator; the cluster session (`/data/whatsapp-pilot`, section 3) is still
+pending, and no process was running at the time of this update. The MCP route is still declared
+and disabled (`ai-hub mcp status`); the remaining work is tracked in epic `matterbridge-d8u`.
 
 ## Done and integrated
 
@@ -101,9 +101,10 @@ Check: `ai-hub mcp` lists the `matterbridge` route as available, and an agent ca
 
 ### 5. Upstream (a person only)
 
-Answer matterbridge-org/matterbridge#270 in your own words and, once upstream agrees, open the
-prepared PRs. See [UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md). Upstream does not accept PRs written
-by an LLM and asks for disclosure of any LLM use.
+Reopen matterbridge-org/matterbridge#270 (it was closed on 2026-12-19 without an acceptance)
+in your own words and, once upstream agrees, open the prepared PRs. See
+[UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md). Upstream does not accept PRs written by an LLM
+and asks for disclosure of any LLM use.
 
 ## Not verified anywhere yet
 

@@ -54,8 +54,7 @@ Reviewed on 2026-12-19 and not adopted: #135 (conflicts with this fork); skipped
 
 ## Known follow-ups
 
-Reconciled on 2026-12-20 against `dc/main`, which is converged with `master` at
-`6d649b4c`:
+Reconciled on 2026-12-20 against `dc/main`:
 
 - Integration line: **converged** on 2026-12-20. `dc/main` and `master` are both
   `6d649b4c`; the image tag must be cut from this tip so it contains `.29-.31`.
@@ -75,7 +74,8 @@ Reconciled on 2026-12-20 against `dc/main`, which is converged with `master` at
 - Deployment: the Cosmos pilot is described in `docs/deploy/cosmos-pilot/` and
   deployed by cosmos-gitops `manifests/conversation-robot/`; it still needs the
   published image, the Vault secret, an Argo CD application and a WhatsApp
-  session. Tracked in matterbridge-d8u.24; owner: operator.
+  session in the cluster (the local pairing is separate). Tracked in matterbridge-d8u.24;
+  owner: operator.
 - Harvest source: the 42wim-era contributor branches that still had unique
   commits are listed in the legacy record; their commits remain fetchable by SHA
   from the GitHub fork network, and the old fork is frozen as
