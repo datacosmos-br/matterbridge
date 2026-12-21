@@ -1,6 +1,6 @@
 # Handoff: finishing the matterbridge rollout
 
-State on 2026-12-20. This is what a later session (or a person) needs to finish the fork's
+State on 2026-12-21. This is what a later session (or a person) needs to finish the fork's
 rollout for the Cosmos conversation robot and the ai-hub agents. Each item lists who can do it,
 the exact step, and how to check it. Upstream work is tracked separately in
 [UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md).
@@ -11,15 +11,19 @@ reported done by the operator; the cluster session (`/data/whatsapp-pilot`, sect
 pending, and no process was running at the time of this update. The MCP route is still declared
 and disabled (`ai-hub mcp status`); the remaining work is tracked in epic `matterbridge-d8u`.
 
-Update 2026-12-21: `dc/main` = `master` = `origin` at `ab8d7d71`, clean tree. The image
-`v1.26.1-dc1` is published in GHCR (index `sha256:7a31215e...`), but the `Release` workflow
-on that tag is red (goreleaser died on runner resources; PR #31 capped parallelism with
-`-p 2`). The retry is a new tag `v1.26.1-dc2` on the current tip - a published tag is never
-moved. The MCP route is still declared and disabled (`ai-hub mcp status`). The local WhatsApp
-store configured for the bridge had no paired device; the only store holding one was logged
-out by WhatsApp (401 "logged out from another device"), so pairing is pending: one process,
-one scan. `#270` remains closed and the operator decided to reopen it; the reply must be
-written by a human maintainer.
+Update 2026-12-21 (end of day): `dc/main` = `origin/dc/main` at `f40fa5ea`, clean tree;
+`master` is at `ab8d7d71` and was not synced with these merges. PRs #34 (pairing by phone
+code, one attempt per socket, whatsmeow upgrade) and #35 (nil-pointer panic in
+`handleMessage` on a message without a protocol payload) are merged with CI green. The
+Release `v1.26.1-dc2` is published: release page, Docker image and Development workflows
+green (a published tag is never moved). The local WhatsApp pairing is done: device
+`556196952011:73`, store `~/.local/share/matterbridge/session-20261221.db`, 389 groups, one
+process; the WhatsApp -> API return was proven with a third-party group message read from
+`GET http://127.0.0.1:4242/api/messages`. The store showed intermittent `SQLITE_BUSY` during
+history sync (journal mode `delete`) that has not recurred since. The MCP route is still
+declared and disabled (`ai-hub mcp status`). The cluster session (`/data/whatsapp-pilot`,
+section 3) is still pending. `#270` remains closed and the operator decided to reopen it;
+the reply must be written by a human maintainer.
 
 ## Done and integrated
 
@@ -51,17 +55,11 @@ and the route is enabled in `src/ai_hub/config/mcp.yaml`, as described in sectio
 
 ## Remaining work, in order
 
-### 1. Release binaries: retry with a new tag `v1.26.1-dc2`
+### 1. Release binaries: done with `v1.26.1-dc2`
 
-Done 2026-12-20: the image `v1.26.1-dc1` is published in GHCR (both platforms) and the
-Deployment pin is valid. The `Release` workflow on that tag failed after ~50 minutes
-(goreleaser died on runner resources); PR #31 capped parallelism (`-p 2`), but the fix was
-never exercised because the tag predates it. Do not move the published tag: push a new
-annotated tag `v1.26.1-dc2` on the current tip and let `release.yml` run. If it fails again,
-read the run log before changing anything.
-
-Check: the Release run for the new tag is green and the release page lists the binaries.
-Then update the image pin in `cosmos-gitops` (section 3).
+`v1.26.1-dc2` was tagged on 2026-12-21: its Release, Docker and Development workflows are
+green and the release page lists the binaries. Do not move a published tag; the next release
+is a new tag. The image pin for the cluster lives in `cosmos-gitops` (section 3).
 
 ### 2. Create the Vault secret (operator only)
 
@@ -109,7 +107,7 @@ and asks for disclosure of any LLM use.
 
 ## Not verified anywhere yet
 
-The image build (Docker Hub rate limits blocked the base image pull in the agent container), the
-cluster, Vault, Argo CD, the MCP route on a host, and every real chat account: WhatsApp, Discord,
-Telegram over MTProto (needs `ApiID`/`ApiHash` and a bot), XMPP replies and reactions, and Matrix
-reactions were only exercised by unit tests.
+Not verified: the cluster, Vault, Argo CD, the MCP route on a host, and the real chat accounts
+other than WhatsApp - Discord, Telegram over MTProto (needs `ApiID`/`ApiHash` and a bot), XMPP
+replies and reactions, and Matrix reactions - were only exercised by unit tests. WhatsApp was
+exercised locally on 2026-12-21 (pairing and the return relay), not in the cluster.
