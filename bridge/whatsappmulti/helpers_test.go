@@ -178,6 +178,21 @@ func TestHandleMessageIgnoresUntypedProtocolMessage(t *testing.T) {
 	assert.Empty(t, b.Remote)
 }
 
+// A message with no protocol payload must not be dereferenced by the revoke
+// case: reading Type through a nil protocol message used to panic.
+func TestHandleMessageIgnoresNonProtocolMessage(t *testing.T) {
+	b := newTestBridge()
+
+	evt := new(events.Message)
+	evt.Info = newMessageInfo(testPeer, testPeer)
+	evt.Message = new(waE2E.Message)
+	evt.Message.SenderKeyDistributionMessage = new(waE2E.SenderKeyDistributionMessage)
+
+	b.handleMessage(evt)
+
+	assert.Empty(t, b.Remote)
+}
+
 var (
 	reactionOwnJID   = types.NewJID("48111222333", types.DefaultUserServer)
 	reactionPeerJID  = types.NewJID("48444555666", types.DefaultUserServer)

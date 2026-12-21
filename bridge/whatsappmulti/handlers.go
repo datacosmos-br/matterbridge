@@ -141,7 +141,7 @@ func (b *Bwhatsapp) handleMessage(message *events.Message) {
 		// A vote is encrypted with the poll creation secret and has no
 		// meaning on bridges without poll support.
 		b.Log.Debugf("Ignoring poll vote %s", message.Info.ID)
-	case msg.GetProtocolMessage().Type != nil && msg.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_REVOKE:
+	case msg.GetProtocolMessage() != nil && msg.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_REVOKE:
 		b.handleDelete(message)
 	}
 }
