@@ -107,6 +107,10 @@ func (b *Bwhatsapp) Connect() error {
 	}
 
 	if b.wc.Store.ID == nil {
+		if qrChan == nil {
+			return errors.New("failed to pair WhatsApp: no QR channel")
+		}
+
 		for evt := range qrChan {
 			if evt.Event == "code" {
 				qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
@@ -114,6 +118,12 @@ func (b *Bwhatsapp) Connect() error {
 				b.Log.Infof("QR channel result: %s", evt.Event)
 			}
 		}
+	}
+
+	// The QR channel closes on timeout without a paired device. Reconnecting
+	// or querying the store then dereferences a nil device: stop with the cause.
+	if err = b.requirePairedAfterQR(); err != nil {
+		return err
 	}
 
 	// disconnect and reconnect on our first login/pairing
@@ -176,6 +186,17 @@ func (b *Bwhatsapp) Connect() error {
 	}
 
 	b.Log.Info("Finished getting avatars..")
+
+	return nil
+}
+
+// requirePairedAfterQR refuses to continue when the QR flow ended without a
+// paired device. After a timeout the store has no ID, and both the reconnect
+// and the contact/group queries would dereference the nil device.
+func (b *Bwhatsapp) requirePairedAfterQR() error {
+	if b.wc.Store.ID == nil {
+		return errors.New("failed to pair WhatsApp: QR channel closed before a device was paired")
+	}
 
 	return nil
 }
