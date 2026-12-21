@@ -2,6 +2,7 @@ package bwhatsapp
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,7 +22,7 @@ func TestRequirePairedAfterQRRefusesUnpairedStore(t *testing.T) {
 	err := b.requirePairedAfterQR()
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "before a device was paired")
+	assert.Contains(t, err.Error(), "before the deadline")
 }
 
 func TestRequirePairedAfterQRAcceptsPairedStore(t *testing.T) {
@@ -30,4 +31,26 @@ func TestRequirePairedAfterQRAcceptsPairedStore(t *testing.T) {
 	b.wc = &whatsmeow.Client{Store: &store.Device{ID: &paired}}
 
 	assert.NoError(t, b.requirePairedAfterQR())
+}
+
+func TestWaitForQRConsumesFirstItem(t *testing.T) {
+	ch := make(chan whatsmeow.QRChannelItem, 1)
+	ch <- whatsmeow.QRChannelItem{Event: "code"}
+
+	assert.True(t, waitForQR(ch, time.Second))
+}
+
+func TestWaitForQRNilChannel(t *testing.T) {
+	assert.False(t, waitForQR(nil, 10*time.Millisecond))
+}
+
+func TestWaitForQRClosedChannel(t *testing.T) {
+	ch := make(chan whatsmeow.QRChannelItem)
+	close(ch)
+
+	assert.False(t, waitForQR(ch, time.Second))
+}
+
+func TestWaitForQRTimeout(t *testing.T) {
+	assert.False(t, waitForQR(make(chan whatsmeow.QRChannelItem), 10*time.Millisecond))
 }
