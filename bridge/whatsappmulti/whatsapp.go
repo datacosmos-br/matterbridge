@@ -34,11 +34,6 @@ const (
 	cfgHistoryThrottleMS = "HistoryThrottleMS"
 	// cfgPairPhone pairs with an 8-digit code typed on the phone instead of a QR code.
 	cfgPairPhone = "PairPhone"
-	// pairWindow bounds the pairing cycles: the login websocket lives ~160s, so
-	// the device is re-requested until this deadline to leave time for a human.
-	pairWindow = 10 * time.Minute
-	// pairRetryBackoff spaces code requests after a server rate-limit (429).
-	pairRetryBackoff = 2 * time.Minute
 )
 
 // Errors returned while pairing WhatsApp.
@@ -109,7 +104,7 @@ func (b *Bwhatsapp) Connect() error {
 	if b.wc.Store.ID == nil {
 		firstlogin = true
 
-		err = b.pairNewDevice()
+		err = b.pairDevice()
 		if err != nil {
 			return err
 		}
@@ -118,13 +113,6 @@ func (b *Bwhatsapp) Connect() error {
 		if err != nil {
 			return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
 		}
-	}
-
-	// Pairing guarantees a device, but keep the invariant explicit: without it
-	// the contact/group queries below would dereference a nil store.
-	err = b.requirePairedAfterQR()
-	if err != nil {
-		return err
 	}
 
 	// disconnect and reconnect on our first login/pairing
@@ -507,47 +495,30 @@ func (b *Bwhatsapp) requirePairedAfterQR() error {
 	return nil
 }
 
-// pairNewDevice drives pairing cycles until a device is paired or the window
-// expires. Each cycle gets a fresh websocket: the server closes the login
-// socket once its QR codes run out (~160s), too short to guarantee a human can
-// scan or type in time.
-func (b *Bwhatsapp) pairNewDevice() error {
-	deadline := time.Now().Add(pairWindow)
-
-	for time.Now().Before(deadline) {
-		// GetQRChannel is only valid before connecting; the previous cycle may
-		// have left the client connected (e.g. a failed code request).
-		if b.wc.IsConnected() {
-			b.wc.Disconnect()
-		}
-
-		qrChan, err := b.wc.GetQRChannel(context.Background())
-		if err != nil && !errors.Is(err, whatsmeow.ErrQRStoreContainsID) {
-			return fmt.Errorf("%w: %w", errQRChannel, err)
-		}
-
-		err = b.wc.Connect()
-		if err != nil {
-			return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
-		}
-
-		if b.GetBool(cfgPairPhone) {
-			err = b.pairWithPhone(qrChan, deadline)
-			if err != nil {
-				// The server rate-limits code requests (429): back off.
-				b.Log.Warnf("Pairing code request failed (%v); retrying in %s", err, pairRetryBackoff)
-				time.Sleep(pairRetryBackoff)
-			}
-		} else {
-			b.showQR(qrChan)
-		}
-
-		if b.wc.Store.ID != nil {
-			return nil
-		}
+// pairDevice requests one pairing flow and waits for its outcome. It never
+// cycles: WhatsApp throttles code requests per number (429 rate-overlimit) and
+// expects one code per socket, so a new attempt is a new explicit start.
+func (b *Bwhatsapp) pairDevice() error {
+	qrChan, err := b.wc.GetQRChannel(context.Background())
+	if err != nil && !errors.Is(err, whatsmeow.ErrQRStoreContainsID) {
+		return fmt.Errorf("%w: %w", errQRChannel, err)
 	}
 
-	return errNotPairedAfterQR
+	err = b.wc.Connect()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
+	}
+
+	if b.GetBool(cfgPairPhone) {
+		err = b.pairWithPhone(qrChan)
+		if err != nil {
+			return err
+		}
+	} else {
+		b.showQR(qrChan)
+	}
+
+	return b.requirePairedAfterQR()
 }
 
 // showQR prints the rotating QR codes until the channel closes.
@@ -566,9 +537,8 @@ func (b *Bwhatsapp) showQR(qrChan <-chan whatsmeow.QRChannelItem) {
 }
 
 // pairWithPhone shows the pairing code for the current websocket and waits
-// until the device is paired, the socket closes or the window expires. The
-// cycling caller then requests a fresh code, so a slow human never loses it.
-func (b *Bwhatsapp) pairWithPhone(qrChan <-chan whatsmeow.QRChannelItem, deadline time.Time) error {
+// until the device is paired or the socket closes (~160s).
+func (b *Bwhatsapp) pairWithPhone(qrChan <-chan whatsmeow.QRChannelItem) error {
 	// whatsmeow requires the websocket to be established; the first QR item
 	// proves it. The QR codes that keep arriving are drained and not shown.
 	waitForQR(qrChan, 20*time.Second)
@@ -587,11 +557,7 @@ func (b *Bwhatsapp) pairWithPhone(qrChan <-chan whatsmeow.QRChannelItem, deadlin
 
 	b.Log.Infof("Pairing code: %s - enter it on the phone: WhatsApp > Linked devices > Link with phone number", code)
 
-	for time.Now().Before(deadline) {
-		if b.wc.Store.ID != nil || !b.wc.IsConnected() {
-			return nil
-		}
-
+	for b.wc.Store.ID == nil && b.wc.IsConnected() {
 		time.Sleep(time.Second)
 	}
 
