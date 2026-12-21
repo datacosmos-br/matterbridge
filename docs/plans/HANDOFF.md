@@ -11,6 +11,16 @@ reported done by the operator; the cluster session (`/data/whatsapp-pilot`, sect
 pending, and no process was running at the time of this update. The MCP route is still declared
 and disabled (`ai-hub mcp status`); the remaining work is tracked in epic `matterbridge-d8u`.
 
+Update 2026-12-21: `dc/main` = `master` = `origin` at `ab8d7d71`, clean tree. The image
+`v1.26.1-dc1` is published in GHCR (index `sha256:7a31215e...`), but the `Release` workflow
+on that tag is red (goreleaser died on runner resources; PR #31 capped parallelism with
+`-p 2`). The retry is a new tag `v1.26.1-dc2` on the current tip - a published tag is never
+moved. The MCP route is still declared and disabled (`ai-hub mcp status`). The local WhatsApp
+store configured for the bridge had no paired device; the only store holding one was logged
+out by WhatsApp (401 "logged out from another device"), so pairing is pending: one process,
+one scan. `#270` remains closed and the operator decided to reopen it; the reply must be
+written by a human maintainer.
+
 ## Done and integrated
 
 | Repository | PR | What it delivered |
@@ -41,26 +51,17 @@ and the route is enabled in `src/ai_hub/config/mcp.yaml`, as described in sectio
 
 ## Remaining work, in order
 
-### 1. Publish the image `v1.26.1-dc1` (blocks the cluster rollout)
+### 1. Release binaries: retry with a new tag `v1.26.1-dc2`
 
-The Deployment pins `ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1`, which does not exist yet.
-GitHub Actions is disabled on the fork, and an agent session cannot create tags, releases or
-packages through its proxy. Do one of these:
+Done 2026-12-20: the image `v1.26.1-dc1` is published in GHCR (both platforms) and the
+Deployment pin is valid. The `Release` workflow on that tag failed after ~50 minutes
+(goreleaser died on runner resources); PR #31 capped parallelism (`-p 2`), but the fix was
+never exercised because the tag predates it. Do not move the published tag: push a new
+annotated tag `v1.26.1-dc2` on the current tip and let `release.yml` run. If it fails again,
+read the run log before changing anything.
 
-- **Enable Actions** on datacosmos-br/matterbridge (Settings, Actions, General), then push the
-  tag from a workstation:
-  `git tag -a v1.26.1-dc1 -m "matterbridge v1.26.1-dc1" origin/master && git push origin v1.26.1-dc1`.
-  `docker-publish.yml` builds and pushes the image, tagged with the git tag name
-  (`type=ref,event=tag`, so `v1.26.1-dc1` as the Deployment pins; the semver rule alone would
-  drop the `v`); `release.yml` runs goreleaser for the binaries.
-  The tag goes on the current `master` tip, which contains the hub rename (PR #23) and the five
-  PRs merged on 2026-12-19.
-- **Or build and push by hand** from a workstation that is logged in to GHCR:
-  `docker build -t ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1 . && docker push ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1`.
-
-Check: `docker run --rm ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1 -version` prints the version,
-and `docker run --rm --entrypoint /bin/matterbridge-hub ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1 -h`
-prints the hub's usage.
+Check: the Release run for the new tag is green and the release page lists the binaries.
+Then update the image pin in `cosmos-gitops` (section 3).
 
 ### 2. Create the Vault secret (operator only)
 

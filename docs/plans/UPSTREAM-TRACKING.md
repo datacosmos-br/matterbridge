@@ -9,10 +9,11 @@ matterbridge-org/matterbridge, related upstream issues, and known follow-ups.
 - matterbridge-org/matterbridge#270: our first-contact issue (AI usage disclosed).
   A maintainer replied that it "smells automated agent authored". The answer must come
   from a human maintainer of this fork; no upstream PR is opened before upstream agrees.
-- Status 2026-12-20: #270 was **closed on 2026-12-19 13:15Z without an acceptance**. The
-  operator decided on 2026-12-20 to reopen the conversation and prune what is needed.
-  Reopening needs a reply written by the operator (upstream asked for a human answer). The
-  branches below stay until the upstream outcome; none is deleted before it.
+- Status 2026-12-21: #270 was **closed on 2026-12-19 13:15Z without an acceptance**. The
+  operator reaffirmed on 2026-12-21 the decision to reopen the conversation. Reopening needs a
+  reply written by a human maintainer of the fork (upstream asked for a human answer); the
+  draft lives in bead `matterbridge-d8u.26`. The branches below stay until the upstream
+  outcome; none is deleted before it.
 
 ## Branches kept for upstream PRs
 

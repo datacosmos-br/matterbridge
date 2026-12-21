@@ -26,6 +26,10 @@ matterbridge.toml
 *~
 \#*#
 
+# datacosmos: local session artifacts, preserved but never tracked (2026-12-21)
+.reports/
+.trigger-tree/
+
 # datacosmos: harness config is owned by ai-hub, never by the project (2026-12-18)
 # Content archived at ~/.local/share/ai-hub/harness-archive/matterbridge/2026-12-18.
 .claude/
