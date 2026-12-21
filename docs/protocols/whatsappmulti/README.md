@@ -13,6 +13,13 @@
 > [!TIP]
 > For detailed information about whatsapp settings, see [settings.md](settings.md)
 
+> [!WARNING]
+> The SQLite store path is `SessionFile` **plus a `.db` suffix**: `SessionFile=/data/session-123`
+> writes `/data/session-123.db`. Before connecting, check that the store actually holds a paired
+> device (`sqlite3 <store>.db 'select jid from whatsmeow_device;'`); an empty store always prints
+> a QR code. Never run two processes against the same store - WhatsApp logs the session out
+> ("401 logged out from another device"). Pairing is one process and one scan.
+
 **Basic configuration example:**
 
 ```toml

@@ -2,7 +2,7 @@
 
 Plans for the datacosmos-br fork. The execution record lives in beads (epic `matterbridge-d8u`, operated through the unified Gas City city at `~/gc`); `matterbridge-9qn` is the historical epic of the November plan and does not exist in the current database.
 
-Last integration: 2026-12-20, `dc/main` = `master` = `6d649b4c`.
+Last integration: 2026-12-21, `dc/main` = `master` = `ab8d7d71` (origin in sync).
 
 | Plan | Status |
 |------|--------|
