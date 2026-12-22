@@ -11,8 +11,8 @@ reported done by the operator; the cluster session (`/data/whatsapp-pilot`, sect
 pending, and no process was running at the time of this update. The MCP route is still declared
 and disabled (`ai-hub mcp status`); the remaining work is tracked in epic `matterbridge-d8u`.
 
-Update 2026-12-21 (end of day): `dc/main` = `origin/dc/main` at `f40fa5ea`, clean tree;
-`master` is at `ab8d7d71` and was not synced with these merges. PRs #34 (pairing by phone
+Update 2026-12-21 (end of day): `dc/main` = `master` = `origin/dc/main` at `22c3ca04`,
+clean tree. PRs #34 (pairing by phone
 code, one attempt per socket, whatsmeow upgrade) and #35 (nil-pointer panic in
 `handleMessage` on a message without a protocol payload) are merged with CI green. The
 Release `v1.26.1-dc2` is published: release page, Docker image and Development workflows
