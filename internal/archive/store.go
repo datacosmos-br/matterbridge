@@ -240,7 +240,7 @@ func storeChange(ctx context.Context, tx *sql.Tx, change string, edit Edit, skip
 	}
 
 	_, err = tx.ExecContext(ctx, `INSERT INTO pending_changes (chat, sender, id, change, ts, text, raw)
-		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		VALUES (?, ?, ?, ?, ?, ?, ?)`+keepVersion,
 		edit.Chat, edit.Sender, edit.ID, change, toMillis(edit.Time), edit.Text, edit.Raw)
 
 	return err
@@ -252,8 +252,8 @@ func applyChange(ctx context.Context, tx *sql.Tx, change string, edit Edit) (boo
 		return applyEdit(ctx, tx, edit)
 	}
 
-	result, err := tx.ExecContext(ctx, `UPDATE messages SET deleted_at = CASE deleted_at WHEN 0 THEN ? ELSE deleted_at END
-		WHERE chat = ? AND sender = ? AND id = ?`, toMillis(edit.Time), edit.Chat, edit.Sender, edit.ID)
+	result, err := tx.ExecContext(ctx, `UPDATE messages SET deleted_at = COALESCE(min(NULLIF(deleted_at, 0), ?1), ?1)
+		WHERE chat = ?2 AND sender = ?3 AND id = ?4`, toMillis(edit.Time), edit.Chat, edit.Sender, edit.ID)
 	if err != nil {
 		return false, err
 	}
@@ -282,11 +282,18 @@ func applyEdit(ctx context.Context, tx *sql.Tx, edit Edit) (bool, error) {
 		return false, nil
 	}
 
-	if err != nil || known || (editedAt == ts && text == edit.Text) {
+	if err != nil {
 		return true, err
 	}
 
-	if ts < editedAt || (ts == editedAt && edit.Text == "") {
+	if editedAt == ts && text == edit.Text {
+		_, err = tx.ExecContext(ctx, `UPDATE messages SET raw = ? WHERE chat = ? AND sender = ? AND id = ? AND COALESCE(length(raw), 0) = 0`,
+			edit.Raw, edit.Chat, edit.Sender, edit.ID)
+
+		return true, err
+	}
+
+	if known || ts < editedAt || (ts == editedAt && edit.Text == "") {
 		_, err = tx.ExecContext(ctx, `INSERT INTO message_versions (chat, sender, id, ts, text, raw) VALUES (?, ?, ?, ?, ?, ?)`+keepVersion,
 			edit.Chat, edit.Sender, edit.ID, ts, edit.Text, edit.Raw)
 

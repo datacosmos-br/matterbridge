@@ -17,6 +17,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -662,4 +663,18 @@ func TestEditToUnknownContentKeepsText(t *testing.T) {
 
 		assert.Equal(t, "before", texts["M1"], id)
 	}
+}
+
+// Without an archive a sent message is only sent, and a history message without content is only a key.
+func TestNothingToArchiveDoesNotPanic(t *testing.T) {
+	var none *capture
+
+	require.NotPanics(t, func() { none.outcome(testOwn, testGroup, "M1", time.Now(), textMessage("hi"), nil) })
+
+	evt := liveEvent(testGroup, testPeer, "M1", nil)
+	evt.RawMessage, evt.SourceWebMsg = nil, new(waWeb.WebMessageInfo)
+
+	change, err := archiveChange(evt, archive.SourceHistory)
+	require.NoError(t, err)
+	require.Len(t, change.Messages, 1)
 }

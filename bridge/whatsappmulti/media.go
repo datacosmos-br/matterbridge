@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -75,15 +76,17 @@ type mediaWorker struct {
 	faults map[archive.MessageKey]int
 	// refused tells when to go on after the server, not a file, was the problem.
 	refused retryState
-	wake    chan struct{}
-	cancel  context.CancelFunc
-	done    chan struct{}
+	// unserved holds the files it refused, which are tried again after all the others.
+	unserved map[archive.MessageKey]bool
+	wake     chan struct{}
+	cancel   context.CancelFunc
+	done     chan struct{}
 }
 
 func newMediaWorker(a *archive.Archive, log *logrus.Entry) *mediaWorker {
 	return &mediaWorker{ //nolint:exhaustruct_v5
 		archive: a, log: log, pause: mediaPause, poll: mediaPoll, retry: mediaRetry, maxMB: mediaMaxMB,
-		failed: make(map[archive.MessageKey]retryState), faults: make(map[archive.MessageKey]int), wake: make(chan struct{}, 1),
+		failed: make(map[archive.MessageKey]retryState), faults: make(map[archive.MessageKey]int), unserved: make(map[archive.MessageKey]bool), wake: make(chan struct{}, 1),
 	}
 }
 
@@ -134,8 +137,13 @@ func (w *mediaWorker) drain(ctx context.Context, source mediaSource) {
 			w.log.Errorf("Failed to look for pending media: %v", err)
 		}
 
-		if err != nil || !found {
+		if err != nil || (!found && len(w.unserved) == 0) {
 			return
+		}
+
+		if !found {
+			clear(w.unserved)
+			continue
 		}
 
 		w.take(ctx, source, item)
@@ -144,12 +152,12 @@ func (w *mediaWorker) drain(ctx context.Context, source mediaSource) {
 
 // waiting lists the files whose next try is still to come.
 func (w *mediaWorker) waiting() []archive.MessageKey {
-	var keys []archive.MessageKey
+	keys := slices.Collect(maps.Keys(w.unserved))
 
 	now := time.Now()
 
 	for key, failure := range w.failed {
-		if failure.until.After(now) {
+		if failure.until.After(now) && !w.unserved[key] {
 			keys = append(keys, key)
 		}
 	}
@@ -173,6 +181,10 @@ func (w *mediaWorker) take(ctx context.Context, source mediaSource, item archive
 
 	if httpStatus(err) == http.StatusTooManyRequests {
 		return // no fault of the file, and the whole queue waits
+	}
+
+	if isRefusal(httpStatus(err)) {
+		w.unserved[item.MessageKey] = true
 	}
 
 	failure, delay := w.failed[item.MessageKey].postpone(w.retry, mediaMaxRetry)
@@ -280,7 +292,7 @@ func (w *mediaWorker) heed(status int, served bool) {
 	switch {
 	case served:
 		w.refused = retryState{}
-	case status == http.StatusTooManyRequests || status >= http.StatusInternalServerError:
+	case isRefusal(status):
 		var delay time.Duration
 
 		w.refused, delay = w.refused.postpone(w.retry, mediaMaxRetry)
@@ -293,9 +305,9 @@ func (w *mediaWorker) heed(status int, served bool) {
 var networkFailures = []string{"stream error:", "GOAWAY", "failed to refresh media connections"}
 
 // isFault reports whether err may be of the file itself, not of the network nor
-// a request to slow down.
+// a refusal of the server.
 func isFault(err error) bool {
-	if err == nil || httpStatus(err) == http.StatusTooManyRequests {
+	if err == nil || isRefusal(httpStatus(err)) {
 		return false
 	}
 
@@ -303,6 +315,11 @@ func isFault(err error) bool {
 
 	return !network && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, whatsmeow.ErrIQTimedOut) &&
 		!slices.ContainsFunc(networkFailures, func(text string) bool { return strings.Contains(err.Error(), text) })
+}
+
+// isRefusal reports whether the server, whatever the file, does not serve now.
+func isRefusal(status int) bool {
+	return status == http.StatusTooManyRequests || status >= http.StatusInternalServerError
 }
 
 // httpStatus returns the status the media server answered with, or 0.

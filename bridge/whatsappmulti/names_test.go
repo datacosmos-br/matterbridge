@@ -308,7 +308,7 @@ func TestNamesWaitForReadableStore(t *testing.T) {
 }
 
 func TestNameFailureHidesPersonalData(t *testing.T) {
-	b := nameBridge(t, map[types.JID]types.ContactInfo{testPeer: {FullName: bookName}})
+	b := nameBridge(t, map[types.JID]types.ContactInfo{testPeer: {FullName: bookName}, testPeerLID: {}})
 
 	var output bytes.Buffer
 
@@ -323,10 +323,17 @@ func TestNameFailureHidesPersonalData(t *testing.T) {
 	require.NoError(t, db.Close())
 
 	b.capture.names.refresh(t.Context())
-	assert.Contains(t, output.String(), "Failed to archive 1 names")
+	assert.Contains(t, output.String(), "Failed to archive 2 names")
 	assert.Contains(t, output.String(), "refused")
 	assert.NotContains(t, output.String(), testPeer.User)
 	assert.NotContains(t, output.String(), bookName)
 	assert.True(t, b.capture.live(liveEvent(testGroup, testOwn, "M1", textMessage("hi"))))
 	assert.Len(t, archived(t, b.capture.archive, testGroup), 1)
+}
+
+// A contact stored only under its hidden address is also known by its phone.
+func TestPersonOfHiddenContactHasPhone(t *testing.T) {
+	b := nameBridge(t, map[types.JID]types.ContactInfo{testPeerLID: {FullName: bookName}})
+	b.capture.names.refresh(t.Context())
+	assert.Equal(t, bookName, peopleOf(t, b)[testPeer.String()])
 }

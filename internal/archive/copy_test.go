@@ -503,3 +503,34 @@ func TestCoverageIgnoresUntimedMessages(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, at(10), coverage[0].Oldest)
 }
+
+// TestChangeKeepsRawAndEarliestDelete repeats an edit, first without its raw,
+// and deletes a message twice, before and after the message arrives.
+func TestChangeKeepsRawAndEarliestDelete(t *testing.T) {
+	message := Batch{Messages: []Message{textMessage(workChat, "A", 10, budget)}}
+	edit := Edit{MessageKey: message.Messages[0].MessageKey, Time: at(20), Text: otherText}
+	whole := edit
+	whole.Raw = []byte("edit")
+	changes := []Batch{
+		{Edits: []Edit{edit}, Deletes: []Delete{{MessageKey: edit.MessageKey, Time: at(40)}}},
+		{Edits: []Edit{whole}, Deletes: []Delete{{MessageKey: edit.MessageKey, Time: at(30)}}},
+	}
+
+	for arrives := range 3 {
+		a := openTest(t)
+		for _, step := range slices.Insert(slices.Clone(changes), arrives, message) {
+			store(t, a, step)
+		}
+
+		require.Equal(t, "edit", rawOf(t, a, "messages"), arrives)
+		require.Equal(t, at(30), only(t, a).DeletedAt, arrives)
+	}
+}
+
+// TestStoredStateNeedsBytes refuses to mark a media as stored without its file.
+func TestStoredStateNeedsBytes(t *testing.T) {
+	a := openTest(t)
+	store(t, a, Batch{Messages: []Message{withMedia(workChat, "A", 10)}})
+	require.Error(t, a.SetMediaState(t.Context(), key(workChat, "A"), MediaStored, ""))
+	require.Equal(t, "A", nextID(t, a))
+}

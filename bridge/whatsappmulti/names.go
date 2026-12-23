@@ -312,8 +312,16 @@ func (r *nameRound) replaces(person types.JID, name string) bool {
 }
 
 func (r *nameRound) writePeople(ctx context.Context, contacts map[types.JID]types.ContactInfo, written map[types.JID]string) {
-	for jid := range contacts {
-		name := contactName(r.people[r.names.person(ctx, jid)])
+	// The session store may know a person only under the hidden address.
+	names := make(map[types.JID]string, len(contacts))
+
+	for contact := range contacts {
+		person := r.names.person(ctx, contact)
+		names[person] = contactName(r.people[person])
+		names[contact] = names[person]
+	}
+
+	for jid, name := range names {
 		if name == "" || name == written[jid] || chatKind(jid) != archive.ChatDirect || ctx.Err() != nil {
 			continue
 		}

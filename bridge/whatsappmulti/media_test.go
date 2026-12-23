@@ -168,6 +168,7 @@ func TestMediaOutcomes(t *testing.T) {
 			media := mediaOf(t, b, testGroup, "M")
 			assert.Len(t, fake.calls, test.calls)
 			assert.Equal(t, test.state, media.State)
+			assert.Equal(t, test.reason == "", media.Reason == "")
 			assert.Contains(t, media.Reason, test.reason)
 		})
 	}
@@ -330,7 +331,7 @@ func TestMediaTriesAreLimited(t *testing.T) {
 		exhausted bool
 	}{
 		"unreadable":   {err: errTest, exhausted: true},
-		"server error": {err: refusal(http.StatusInternalServerError), exhausted: true},
+		"server error": {err: refusal(http.StatusInternalServerError)},
 		"slow down":    {err: refusal(http.StatusTooManyRequests)},
 		"network":      {err: &url.Error{Op: "Get", URL: "https://host/m", Err: errTest}},
 		"offline":      {err: errTest, offline: true},
@@ -400,4 +401,31 @@ func TestMediaTriesSurviveAnOutage(t *testing.T) {
 	assert.Equal(t, []string{newPath}, fake.calls)
 	assert.Equal(t, archive.MediaPending, mediaOf(t, b, testGroup, "NEW").State)
 	assert.Equal(t, archive.MediaPending, mediaOf(t, b, testGroup, "OLD").State)
+}
+
+// Files that the server never serves go last, however often they are tried.
+func TestRefusedFilesDoNotHoldTheOthers(t *testing.T) {
+	b, w := newMediaBridge(t)
+	w.retry = time.Millisecond
+
+	receive(b, testGroup, "OLD", 1, document(oldPath))
+	receive(b, testGroup, "NEW", 2, document(newPath))
+	receive(b, testGroup, "NEWEST", 3, document("/newest"))
+
+	fake := &fakeMedia{errs: map[string]error{
+		newPath: refusal(http.StatusBadGateway), "/newest": refusal(http.StatusServiceUnavailable),
+	}}
+
+	require.Eventually(t, func() bool {
+		w.drain(t.Context(), fake.source())
+		return mediaOf(t, b, testGroup, "OLD").State == archive.MediaStored
+	}, 5*time.Second, time.Millisecond)
+	assert.Equal(t, []string{"/newest", newPath, oldPath}, fake.calls[:3])
+
+	fake.errs = nil
+
+	require.Eventually(t, func() bool {
+		w.drain(t.Context(), fake.source())
+		return mediaOf(t, b, testGroup, "NEWEST").State == archive.MediaStored && mediaOf(t, b, testGroup, "NEW").State == archive.MediaStored
+	}, 5*time.Second, time.Millisecond)
 }

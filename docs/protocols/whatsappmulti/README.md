@@ -46,8 +46,9 @@ account, relayed or not, and still relays only what the gateways say. It holds:
 - received and sent messages, their edits and deletes. A replaced text is kept as a version;
 - the history the phone sends after pairing. Each chunk is saved unchanged in `raw/` before it is
   indexed, because WhatsApp announces it only once;
-- the documents, images and audios of the chats classified as `work`. Videos and stickers are only
-  listed.
+- the documents, images and audios of the chats classified as `work`, up to
+  [`MediaMaxMB`](settings.md#mediamaxmb) each. Videos, stickers, larger files and those WhatsApp no
+  longer has are only listed, with the reason.
 
 Every chat starts in the class `review`. Files are downloaded, and older messages requested, only
 for `work` chats.
