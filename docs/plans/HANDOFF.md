@@ -25,6 +25,13 @@ declared and disabled (`ai-hub mcp status`). The cluster session (`/data/whatsap
 section 3) is still pending. `#270` remains closed and the operator decided to reopen it;
 the reply must be written by a human maintainer.
 
+Update 2026-12-23: with `ArchiveDir` set, the WhatsApp bridge keeps a private archive of every chat (also
+`FullHistorySync` and `BackfillPerHour`; see [the protocol docs](../protocols/whatsappmulti/README.md#archive)).
+It replaces `HistoryFile` and `HistoryThrottleMS`, which are removed. The history of the running
+account was not saved at its pairing of 2026-12-21, so it needs one new pairing with a new
+`SessionFile`, the archive on and the operator holding the phone. `session-20261221.db` is kept.
+The MCP tools that read the archive and the confirmed sending are not implemented yet.
+
 ## Done and integrated
 
 | Repository | PR | What it delivered |

@@ -60,7 +60,7 @@ func TestWriteInventory(t *testing.T) {
 
 func TestContactName(t *testing.T) {
 	assert.Equal(t, "Full", contactName(types.ContactInfo{FullName: "Full", PushName: "Push"}))
-	assert.Equal(t, "Push", contactName(types.ContactInfo{PushName: "Push", FirstName: "First"}))
+	assert.Equal(t, "First", contactName(types.ContactInfo{PushName: "Push", FirstName: "First"}))
 	assert.Equal(t, "First", contactName(types.ContactInfo{FirstName: "First"}))
 	assert.Equal(t, "Biz", contactName(types.ContactInfo{BusinessName: "Biz"}))
 	assert.Empty(t, contactName(types.ContactInfo{}))

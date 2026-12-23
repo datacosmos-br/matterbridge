@@ -1,9 +1,11 @@
 package bwhatsapp
 
 import (
+	"context"
 	"io"
 	"testing"
 
+	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/matterbridge-org/matterbridge/bridge"
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/sirupsen/logrus"
@@ -414,4 +416,46 @@ func TestJoinChannelAcceptsDirectJIDs(t *testing.T) {
 
 	err = b.JoinChannel(config.ChannelInfo{Name: "outro nome"})
 	require.ErrorContains(t, err, "please specify group's JID")
+}
+
+// The photo of a sender is asked for once, and only for a bridged chat.
+func TestRelayedMessageHasAvatar(t *testing.T) {
+	const address = "https://example.com/photo"
+
+	for name, test := range map[string]struct {
+		channel types.JID
+		err     error
+		want    string
+		asked   int
+	}{
+		"bridged":     {testGroup, nil, address, 1},
+		"no photo":    {testGroup, errTest, "", 1},
+		"not bridged": {testPeer, nil, "", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newTestBridge()
+			b.Channels = map[string]config.ChannelInfo{test.channel.String() + b.Account: {}}
+			b.contacts = map[types.JID]types.ContactInfo{testPeer: {FullName: "Peer"}}
+			b.avatars, _ = lru.New[types.JID, string](1)
+
+			asked := 0
+			b.picture = func(_ context.Context, jid types.JID) (string, error) {
+				asked++
+
+				assert.Equal(t, testPeer, jid)
+
+				return test.want, test.err
+			}
+
+			messages := map[string]*waE2E.Message{
+				"text": textMessage("hi"), kindPoll: {PollCreationMessage: new(waE2E.PollCreationMessage)},
+			}
+			for _, message := range messages {
+				b.relayMessage(liveEvent(testGroup, testPeer, "M1", message))
+				assert.Equal(t, test.want, (<-b.Remote).Avatar)
+			}
+
+			assert.Equal(t, test.asked, asked)
+		})
+	}
 }

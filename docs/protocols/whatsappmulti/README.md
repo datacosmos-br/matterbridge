@@ -38,6 +38,46 @@ attachments, using the same file handling as other media (see the general
 [`MediaDownloadSize`](../../settings.md#mediadownloadsize) and
 [`MediaServerDownload`](../../settings.md#mediaserverdownload) settings).
 
+## Archive
+
+With [`ArchiveDir`](settings.md#archivedir), the bridge keeps a private copy of every chat of the
+account, relayed or not, and still relays only what the gateways say. It holds:
+
+- received and sent messages, their edits and deletes. A replaced text is kept as a version;
+- the history the phone sends after pairing. Each chunk is saved unchanged in `raw/` before it is
+  indexed, because WhatsApp announces it only once;
+- the documents, images and audios of the chats classified as `work`, up to
+  [`MediaMaxMB`](settings.md#mediamaxmb) each. Videos, stickers, larger files and those WhatsApp no
+  longer has are only listed, with the reason.
+
+Every chat starts in the class `review`. Files are downloaded, and older messages requested, only
+for `work` chats.
+
+> [!WARNING]
+> The directory is readable only by its owner, but the messages in it are not encrypted. Only one
+> process may write to it: stop matterbridge before running another tool on it.
+
+### Pairing with the full history
+
+`FullHistorySync` only has effect while pairing, and the phone decides how much it sends. To get the
+history of an account that is already paired:
+
+1. Stop matterbridge and keep the old session store.
+2. Set `ArchiveDir`, `FullHistorySync=true` and a **new** `SessionFile`.
+3. Start one process and scan the QR code once. Keep the phone online while the history arrives.
+4. Once the new session works, remove the old linked device on the phone.
+
+Afterwards, [`BackfillPerHour`](settings.md#backfillperhour) can ask slowly for what did not come.
+
+### Indexing the history again
+
+The saved chunks can be indexed again without a connection, for example after an upgrade that reads
+more kinds of messages. Indexing a chunk twice does not duplicate anything:
+
+```sh
+go run -tags goolm ./cmd/matterbridge-archive -dir /var/lib/matterbridge/whatsapp-archive
+```
+
 ## FAQ
 
 ### What is the QR-code about?

@@ -17,6 +17,7 @@ import (
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
@@ -28,10 +29,16 @@ const (
 	cfgNumber = "Number"
 	// cfgInventoryFile stores the durable chat inventory (JSON) when set.
 	cfgInventoryFile = "InventoryFile"
-	// cfgHistoryFile stores the history backlog (JSONL) when set.
-	cfgHistoryFile = "HistoryFile"
-	// cfgHistoryThrottleMS pauses between stored history messages.
-	cfgHistoryThrottleMS = "HistoryThrottleMS"
+	// cfgArchiveDir keeps every message and the history in this directory when set.
+	cfgArchiveDir = "ArchiveDir"
+	// cfgMediaPauseMS is the pause between two downloads of archived files.
+	cfgMediaPauseMS = "MediaPauseMS"
+	// cfgMediaMaxMB is the size over which a file is not archived.
+	cfgMediaMaxMB = "MediaMaxMB"
+	// cfgFullHistorySync asks for the whole history when pairing.
+	cfgFullHistorySync = "FullHistorySync"
+	// cfgBackfillPerHour is how many requests for older history the phone gets in an hour.
+	cfgBackfillPerHour = "BackfillPerHour"
 	// cfgPairPhone pairs with an 8-digit code typed on the phone instead of a QR code.
 	cfgPairPhone = "PairPhone"
 )
@@ -41,6 +48,7 @@ var (
 	errNotPairedAfterQR = errors.New("failed to pair WhatsApp: no device was paired before the deadline")
 	errQRChannel        = errors.New("failed to get QR channel")
 	errConnectWhatsApp  = errors.New("failed to connect to WhatsApp")
+	errMissingNumber    = errors.New("whatsapp's telephone number need to be configured")
 )
 
 // Bwhatsapp Bridge structure keeping all the information needed for relying
@@ -51,10 +59,13 @@ type Bwhatsapp struct {
 	wc           *whatsmeow.Client
 	contacts     map[types.JID]types.ContactInfo
 	users        map[string]types.ContactInfo
-	userAvatars  map[string]string
 	joinedGroups []*types.GroupInfo
 	reactions    *lru.Cache[string, string]
 	botReactions *helper.SingleReaction
+	capture      *capture
+	// avatars holds the photo of each sender asked for, also when there is none.
+	avatars *lru.Cache[types.JID, string]
+	picture func(ctx context.Context, jid types.JID) (string, error)
 }
 
 type Replyable struct {
@@ -74,11 +85,12 @@ func New(cfg *bridge.Config) bridge.Bridger {
 		Config: cfg,
 
 		users:        make(map[string]types.ContactInfo),
-		userAvatars:  make(map[string]string),
 		botReactions: helper.NewSingleReaction(5000),
 	}
+	b.picture = b.profilePicture
 
 	b.reactions, _ = lru.New[string, string](5000)
+	b.avatars, _ = lru.New[types.JID, string](5000)
 
 	return b
 }
@@ -90,91 +102,16 @@ func (b *Bwhatsapp) Connect() error {
 		return err
 	}
 
-	number := b.GetString(cfgNumber)
-	if number == "" {
-		return errors.New("whatsapp's telephone number need to be configured")
-	}
-
-	b.Log.Debugln("Connecting to WhatsApp..")
-
-	b.wc = whatsmeow.NewClient(device, waLog.Stdout("Client", "INFO", true))
-	b.wc.AddEventHandler(b.eventHandler)
-
-	firstlogin := false
-	if b.wc.Store.ID == nil {
-		firstlogin = true
-
-		err = b.pairDevice()
-		if err != nil {
-			return err
-		}
-	} else {
-		err = b.wc.Connect()
-		if err != nil {
-			return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
-		}
-	}
-
-	// disconnect and reconnect on our first login/pairing
-	// for some reason the GetJoinedGroups in JoinChannel doesn't work on first login
-	if firstlogin {
-		b.wc.Disconnect()
-		time.Sleep(time.Second)
-
-		err = b.wc.Connect()
-		if err != nil {
-			return errors.New("failed to connect to WhatsApp: " + err.Error())
-		}
-	}
-
-	b.Log.Infoln("WhatsApp connection successful")
-
-	b.contacts, err = b.wc.Store.Contacts.GetAllContacts(context.Background())
+	err = b.openArchive(device.ID != nil)
 	if err != nil {
-		return errors.New("failed to get contacts: " + err.Error())
+		return err
 	}
 
-	b.joinedGroups, err = b.wc.GetJoinedGroups(context.Background())
+	err = b.connect(device)
 	if err != nil {
-		return errors.New("failed to get list of joined groups: " + err.Error())
+		// A failed connection must not keep the archive open for the next one.
+		return errors.Join(err, b.Disconnect())
 	}
-
-	if path := b.GetString(cfgInventoryFile); path != "" {
-		inventory, err := writeInventory(path, b.joinedGroups, b.contacts)
-		if err != nil {
-			return fmt.Errorf("write inventory: %w", err)
-		}
-
-		b.Log.Infof("Wrote inventory of %d groups and %d people to %s", len(inventory.Groups), len(inventory.People), path)
-	}
-
-	b.startedAt = time.Now()
-
-	// map all the users
-	for id, contact := range b.contacts {
-		if !isGroupJid(id.String()) && id.String() != "status@broadcast" {
-			// it is user
-			b.users[id.String()] = contact
-		}
-	}
-
-	// get user avatar asynchronously
-	b.Log.Info("Getting user avatars..")
-
-	for jid := range b.users {
-		info, err := b.GetProfilePicThumb(jid)
-		if err != nil {
-			b.Log.Warnf("Could not get profile photo of %s: %v", jid, err)
-		} else {
-			b.Lock()
-			if info != nil {
-				b.userAvatars[jid] = info.URL
-			}
-			b.Unlock()
-		}
-	}
-
-	b.Log.Info("Finished getting avatars..")
 
 	return nil
 }
@@ -182,9 +119,15 @@ func (b *Bwhatsapp) Connect() error {
 // Disconnect is called while reconnecting to the bridge
 // Required implementation of the Bridger interface
 func (b *Bwhatsapp) Disconnect() error {
-	b.wc.Disconnect()
+	if b.wc != nil {
+		b.wc.Disconnect()
+	}
 
-	return nil
+	if b.capture == nil {
+		return nil
+	}
+
+	return b.capture.close()
 }
 
 // JoinChannel Join a WhatsApp group specified in gateway config as channel='number-id@g.us' or channel='Channel name'
@@ -273,7 +216,7 @@ func (b *Bwhatsapp) PostDocumentMessage(msg config.Message, filetype string) (st
 	b.Log.Debugf("=> Sending %#v as a document", msg)
 
 	ID := whatsmeow.GenerateMessageID()
-	_, err = b.wc.SendMessage(context.TODO(), groupJID, &message, whatsmeow.SendRequestExtra{ID: ID})
+	err = b.send(groupJID, &message, ID)
 
 	return ID, err
 }
@@ -387,7 +330,7 @@ func (b *Bwhatsapp) PostAudioMessage(msg config.Message, filetype string) (strin
 	captionMessage.Conversation = &caption
 
 	captionID := whatsmeow.GenerateMessageID()
-	_, err = b.wc.SendMessage(context.TODO(), groupJID, &captionMessage, whatsmeow.SendRequestExtra{ID: captionID})
+	err = b.send(groupJID, &captionMessage, captionID)
 
 	return ID, err
 }
@@ -423,9 +366,9 @@ func (b *Bwhatsapp) Send(msg config.Message) (string, error) {
 			return "", nil
 		}
 
-		_, err := b.wc.RevokeMessage(context.Background(), groupJID, msg.ID)
+		revoke := b.wc.BuildRevoke(groupJID, types.EmptyJID, msg.ID)
 
-		return "", err
+		return "", b.send(groupJID, revoke, b.wc.GenerateMessageID())
 	}
 
 	// Handle Upload a file
@@ -475,11 +418,104 @@ func (b *Bwhatsapp) Send(msg config.Message) (string, error) {
 	return b.sendMessage(msg, &message)
 }
 
+func (b *Bwhatsapp) connect(device *store.Device) error {
+	number := b.GetString(cfgNumber)
+	if number == "" {
+		return errMissingNumber
+	}
+
+	b.Log.Debugln("Connecting to WhatsApp..")
+
+	b.wc = whatsmeow.NewClient(device, waLog.Stdout("Client", "INFO", true))
+	b.captureEvents()
+	b.wc.AddEventHandlerWithSuccessStatus(b.eventHandler)
+
+	err := b.logIn()
+	if err != nil {
+		return err
+	}
+
+	b.Log.Infoln("WhatsApp connection successful")
+	b.startHistory()
+
+	b.contacts, err = b.wc.Store.Contacts.GetAllContacts(context.Background())
+	if err != nil {
+		return fmt.Errorf("failed to get contacts: %w", err)
+	}
+
+	b.joinedGroups, err = b.wc.GetJoinedGroups(context.Background())
+	if err != nil {
+		return fmt.Errorf("failed to get list of joined groups: %w", err)
+	}
+
+	b.startNames()
+
+	if path := b.GetString(cfgInventoryFile); path != "" {
+		inventory, err := writeInventory(path, b.joinedGroups, b.contacts)
+		if err != nil {
+			return fmt.Errorf("write inventory: %w", err)
+		}
+
+		b.Log.Infof("Wrote inventory of %d groups and %d people to %s", len(inventory.Groups), len(inventory.People), path)
+	}
+
+	b.startedAt = time.Now()
+
+	// map all the users
+	for id, contact := range b.contacts {
+		if !isGroupJid(id.String()) && id.String() != "status@broadcast" {
+			// it is user
+			b.users[id.String()] = contact
+		}
+	}
+
+	return nil
+}
+
+// logIn connects to WhatsApp, pairing the device first when it is new.
+func (b *Bwhatsapp) logIn() error {
+	firstlogin := false
+
+	var err error
+
+	if b.wc.Store.ID == nil {
+		firstlogin = true
+
+		if b.GetBool(cfgFullHistorySync) {
+			requestFullHistory(store.DeviceProps)
+		}
+
+		err = b.pairDevice()
+		if err != nil {
+			return err
+		}
+	} else {
+		err = b.wc.Connect()
+		if err != nil {
+			return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
+		}
+	}
+
+	// disconnect and reconnect on our first login/pairing
+	// for some reason the GetJoinedGroups in JoinChannel doesn't work on first login
+	if firstlogin {
+		b.wc.Disconnect()
+		time.Sleep(time.Second)
+
+		err = b.wc.Connect()
+		if err != nil {
+			return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
+		}
+	}
+
+	return nil
+}
+
 func (b *Bwhatsapp) sendMessage(rmsg config.Message, message *waE2E.Message) (string, error) {
 	groupJID, _ := types.ParseJID(rmsg.Channel)
 	ID := whatsmeow.GenerateMessageID()
 
-	_, err := b.wc.SendMessage(context.Background(), groupJID, message, whatsmeow.SendRequestExtra{ID: ID})
+	err := b.send(groupJID, message, ID)
 
 	return getMessageIdFormat(*b.wc.Store.ID, ID), err
 }

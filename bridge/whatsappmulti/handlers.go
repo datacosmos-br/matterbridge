@@ -14,16 +14,21 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 )
 
+// eventHandler returns false when WhatsApp must deliver the event again.
 // nolint:gocritic
-func (b *Bwhatsapp) eventHandler(evt any) {
+func (b *Bwhatsapp) eventHandler(evt any) bool {
+	b.capture.event(evt)
+
 	switch e := evt.(type) {
 	case *events.Message:
-		b.handleMessage(e)
+		return b.handleMessage(e)
+	case *events.UndecryptableMessage:
+		b.Log.Warnf("Failed to decrypt message %s", e.Info.ID)
 	case *events.GroupInfo:
 		b.handleGroupInfo(e)
-	case *events.HistorySync:
-		b.handleHistorySync(e)
 	}
+
+	return true
 }
 
 func (b *Bwhatsapp) handleGroupInfo(event *events.GroupInfo) {
@@ -98,19 +103,40 @@ func (b *Bwhatsapp) handleTopicChange(event *events.GroupInfo) {
 	b.Remote <- rmsg
 }
 
-func (b *Bwhatsapp) handleMessage(message *events.Message) {
+// handleMessage archives and relays a message. It returns false when WhatsApp
+// must deliver it again, as history that a missing archive cannot save.
+func (b *Bwhatsapp) handleMessage(message *events.Message) bool {
+	if b.capture == nil && announcedHistory(message) != nil && b.GetString(cfgArchiveDir) != "" {
+		b.Log.Errorf("Refused history notification %s, as the archive is not open", message.Info.ID)
+		return false
+	}
+
+	if !b.capture.live(message) {
+		return false
+	}
+
 	msg := message.Message
+
 	switch {
 	case msg == nil, message.Info.IsFromMe, message.Info.Timestamp.Before(b.startedAt):
-		return
+		return true
 	}
 
 	// Status updates are broadcasts, not chat messages: bridging them would
 	// fan a story out to every channel.
 	if message.Info.Chat == types.StatusBroadcastJID {
 		b.Log.Debugf("Ignoring status broadcast message %s", message.Info.ID)
-		return
+		return true
 	}
+
+	b.relayMessage(message)
+
+	return true
+}
+
+// relayMessage hands a message that passed the filters to the gateway.
+func (b *Bwhatsapp) relayMessage(message *events.Message) {
+	msg := message.Message
 
 	b.Log.Debugf("Receiving message %#v", msg)
 
@@ -163,15 +189,12 @@ func (b *Bwhatsapp) handleEditMessage(message *events.Message) {
 		Username: b.getSenderName(message.Info),
 		Text:     text,
 		Channel:  message.Info.Chat.String(),
+		Avatar:   b.avatar(message.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Event:    config.EventMsgEdit,
 		ID:       getMessageIdFormat(senderJID, message.Info.ID),
 		Extra:    make(map[string][]any),
-	}
-
-	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
-		rmsg.Avatar = avatarURL
 	}
 
 	b.Log.Debugf("<= Sending message from %s on %s to gateway", senderJID, b.Account)
@@ -206,9 +229,9 @@ func (b *Bwhatsapp) handlePollMessage(msg *events.Message) {
 	rmsg := config.Message{ //nolint:exhaustruct_v5
 		UserID:    b.senderUser(senderJID).String(),
 		Username:  b.getSenderName(msg.Info),
-		Avatar:    b.userAvatars[b.senderUser(senderJID).String()],
 		Text:      pollText(poll),
 		Channel:   msg.Info.Chat.String(),
+		Avatar:    b.avatar(msg.Info.Chat, senderJID),
 		Account:   b.Account,
 		Protocol:  b.Protocol,
 		Timestamp: msg.Info.Timestamp,
@@ -277,15 +300,12 @@ func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *waE2E.
 		Username: senderName,
 		Text:     text,
 		Channel:  channel.String(),
+		Avatar:   b.avatar(channel, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
 		ID:       getMessageIdFormat(senderJID, messageInfo.ID),
 		ParentID: parentID,
-	}
-
-	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
-		rmsg.Avatar = avatarURL
 	}
 
 	b.Log.Debugf("<= Sending message from %s on %s to gateway", senderJID, b.Account)
@@ -310,15 +330,12 @@ func (b *Bwhatsapp) handleImageMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
 		ID:       getMessageIdFormat(senderJID, msg.Info.ID),
 		ParentID: getParentIdFromCtx(ci),
-	}
-
-	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
-		rmsg.Avatar = avatarURL
 	}
 
 	fileExt, err := mime.ExtensionsByType(imsg.GetMimetype())
@@ -374,15 +391,12 @@ func (b *Bwhatsapp) handleStickerMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
 		ID:       getMessageIdFormat(senderJID, msg.Info.ID),
 		ParentID: getParentIdFromCtx(ci),
-	}
-
-	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
-		rmsg.Avatar = avatarURL
 	}
 
 	// WhatsApp stickers are always (static or animated) WebP images
@@ -422,15 +436,12 @@ func (b *Bwhatsapp) handleVideoMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
 		ID:       getMessageIdFormat(senderJID, msg.Info.ID),
 		ParentID: getParentIdFromCtx(ci),
-	}
-
-	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
-		rmsg.Avatar = avatarURL
 	}
 
 	fileExt, err := mime.ExtensionsByType(imsg.GetMimetype())
@@ -489,15 +500,12 @@ func (b *Bwhatsapp) handleAudioMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
 		ID:       getMessageIdFormat(senderJID, msg.Info.ID),
 		ParentID: getParentIdFromCtx(ci),
-	}
-
-	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
-		rmsg.Avatar = avatarURL
 	}
 
 	fileExt, err := mime.ExtensionsByType(imsg.GetMimetype())
@@ -547,15 +555,12 @@ func (b *Bwhatsapp) handleDocumentMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
 		ID:       getMessageIdFormat(senderJID, msg.Info.ID),
 		ParentID: getParentIdFromCtx(ci),
-	}
-
-	if avatarURL, exists := b.userAvatars[b.senderUser(senderJID).String()]; exists {
-		rmsg.Avatar = avatarURL
 	}
 
 	fileExt, err := mime.ExtensionsByType(imsg.GetMimetype())

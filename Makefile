@@ -7,7 +7,11 @@
 GO_BUILD_TAGS := goolm
 BINARY        := matterbridge
 
-.PHONY: fmt lint test build gen mod check hub
+.PHONY: setup fmt lint test build gen mod check hub
+
+# Fork-only: download the modules a fresh worktree needs (called by the lane tool).
+setup:
+	go mod download
 
 # CI: go fmt ./...; git status && git diff --exit-code
 fmt:
