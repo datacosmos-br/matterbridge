@@ -64,8 +64,10 @@ history of an account that is already paired:
 
 1. Stop matterbridge and keep the old session store.
 2. Set `ArchiveDir`, `FullHistorySync=true` and a **new** `SessionFile`.
-3. Start one process and scan the QR code once. Keep the phone online while the history arrives.
-4. Once the new session works, remove the old linked device on the phone.
+3. Start one process. Scan the QR code once, or, with [`PairPhone=true`](settings.md#pairphone), type
+   the code from the log on the phone within 2 minutes. Do not restart it to get another code: WhatsApp limits the requests.
+4. Keep the phone online while the history arrives.
+5. Once the new session works, remove the old linked device on the phone.
 
 Afterwards, [`BackfillPerHour`](settings.md#backfillperhour) can ask slowly for what did not come.
 

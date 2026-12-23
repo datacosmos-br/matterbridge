@@ -1,42 +1,55 @@
 # Handoff: finishing the matterbridge rollout
 
-State on 2026-12-21. This is what a later session (or a person) needs to finish the fork's
+State on 2026-12-23. This is what a later session (or a person) needs to finish the fork's
 rollout for the Cosmos conversation robot and the ai-hub agents. Each item lists who can do it,
 the exact step, and how to check it. Upstream work is tracked separately in
-[UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md).
+[UPSTREAM-TRACKING.md](UPSTREAM-TRACKING.md), and the execution record is in epic `matterbridge-d8u`.
 
-Update 2026-12-20: `dc/main` and `master` converged at `6d649b4c` (both pushed), so the image
-tag must be cut from that tip, not from an older `master`. The local WhatsApp pairing was
-reported done by the operator; the cluster session (`/data/whatsapp-pilot`, section 3) is still
-pending, and no process was running at the time of this update. The MCP route is still declared
-and disabled (`ai-hub mcp status`); the remaining work is tracked in epic `matterbridge-d8u`.
+## Current state
 
-Update 2026-12-21 (end of day): `dc/main` = `master` = `origin/dc/main` at `22c3ca04`,
-clean tree. PRs #34 (pairing by phone
-code, one attempt per socket, whatsmeow upgrade) and #35 (nil-pointer panic in
-`handleMessage` on a message without a protocol payload) are merged with CI green. The
-Release `v1.26.1-dc2` is published: release page, Docker image and Development workflows
-green (a published tag is never moved). The local WhatsApp pairing is done: device
-`556196952011:73`, store `~/.local/share/matterbridge/session-20261221.db`, 389 groups, one
-process; the WhatsApp -> API return was proven with a third-party group message read from
-`GET http://127.0.0.1:4242/api/messages`. The store showed intermittent `SQLITE_BUSY` during
-history sync (journal mode `delete`) that has not recurred since. The MCP route is still
-declared and disabled (`ai-hub mcp status`). The cluster session (`/data/whatsapp-pilot`,
-section 3) is still pending. `#270` remains closed and the operator decided to reopen it;
-the reply must be written by a human maintainer.
+- `master` is the integration tip. It holds the WhatsApp archive (PR #38, `5d9901be`). `dc/main`
+  receives `master` by `--no-ff` merge; on 2026-12-23 that merge is still pending (`dc/main` = `1aca08d5`).
+- Release `v1.26.1-dc2` is published, without the archive. A published tag is never moved.
+- The local WhatsApp account is paired since 2026-12-21, with a store that does not keep the text of
+  messages. The history the phone sent then was not saved, so the account needs one new pairing with
+  the archive on.
+- The first new pairing, on 2026-12-23, failed: the phone accepted the code, but the bridge closed
+  the connection before the confirmation was sent. The previous session was restored; its store,
+  `~/.local/share/matterbridge/session-20261221.db`, is kept (`SessionFile` is the path without `.db`).
+  The fix is PR #39, **not merged**: it waits for a real pairing.
+- The MCP route is declared and disabled in ai-hub (`ai-hub mcp status`). The archive API, the
+  MCP tools that read the archive and the confirmed sending are not implemented.
+- The cluster deploy (section 3) is still pending. The operator decided on 2026-12-23 that it goes to
+  dc-prod: dc-dese is for development and is switched off. The ApplicationSet in `cosmos-gitops` still
+  points to dc-dese and must be adjusted (Jira COSM206-453).
+- matterbridge-org/matterbridge#270 is closed. The reply must be written by a human maintainer.
 
-Update 2026-12-23: with `ArchiveDir` set, the WhatsApp bridge keeps a private archive of every chat (also
-`FullHistorySync` and `BackfillPerHour`; see [the protocol docs](../protocols/whatsappmulti/README.md#archive)).
-It replaces `HistoryFile` and `HistoryThrottleMS`, which are removed. The history of the running
-account was not saved at its pairing of 2026-12-21, so it needs one new pairing with a new
-`SessionFile`, the archive on and the operator holding the phone. `session-20261221.db` is kept.
-The MCP tools that read the archive and the confirmed sending are not implemented yet.
+## WhatsApp archive and MCP: order to resume
+
+One item at a time. An item is done when it is merged and proven in real use.
+
+| Step | Bead | What proves it |
+|---|---|---|
+| 1. Pairing fix, PR #39 | `matterbridge-d8u.48` | a real pairing with a new `SessionFile`, done with the operator before the merge |
+| 2. History in the archive | `matterbridge-d8u.46` | first date, last date and message count per chat, compared with the phone |
+| 3. Read tools of the MCP, over the archive API | `matterbridge-d8u.32` | a real search from an agent; a `personal` or `review` chat never appears |
+| 4. Confirmed sending | `matterbridge-d8u.47` | a refused message is not sent; an approved one arrives |
+| 5. Route enabled in ai-hub | `matterbridge-d8u.32` | `ai-hub mcp doctor` and a query from two agents |
+| 6. Round trip with the MCP tools | `matterbridge-d8u.33` | sent, received and answered through the tools |
+
+Classification of the chats, file download and audio transcription come after step 2, and the daily
+backup after them. The operator decided that every chat is kept, that agents only receive chats
+classed as `work`, and that each message sent needs the operator's confirmation.
+
+For the pairing: one process per session store, one attempt per approval, and the old store is kept.
+See [Pairing with the full history](../protocols/whatsappmulti/README.md#pairing-with-the-full-history).
 
 ## Done and integrated
 
 | Repository | PR | What it delivered |
 |---|---|---|
 | datacosmos-br/matterbridge | #19, #20, #21, #22, #23 | sync with matterbridge-org master; API edit/delete/gateways/stream; webhook bridge; `contrib/matterbridge-hub` (MCP, admin config API, dashboard); vulnerability fixes; non-root image with both binaries; goreleaser v2 config and a release workflow; Cosmos pilot sample config; 12 `upstream/*` branches with PR texts; hub module path `github.com/datacosmos-br/matterbridge/contrib/matterbridge-hub` |
+| datacosmos-br/matterbridge | #34, #35, #38 | pairing by phone code, one attempt per socket; nil-pointer panic on a message without a protocol payload; local WhatsApp archive with history, edits, deletes and files |
 | datacosmos-br/cosmos-gitops | #358 | `manifests/conversation-robot/`: image `ghcr.io/datacosmos-br/matterbridge:v1.26.1-dc1`, `matterbridge-hub` sidecar on port 8090, `matterbridge-env` ExternalSecret, TCP probes |
 | datacosmos-br/cosmos-main | #495, #497 | conversation-robot runbook; `apps/cosmos-gitops` pointer at `d65af8c` |
 | datacosmos-br/matterbridge | #11, #13, #14, #17, #18 | the five copies of upstream PRs that were open on the fork, with their review findings fixed: Telegram over MTProto, reaction bridging, attachment handling, discordgo 0.29.0, XMPP replies and reactions |
@@ -62,11 +75,11 @@ and the route is enabled in `src/ai_hub/config/mcp.yaml`, as described in sectio
 
 ## Remaining work, in order
 
-### 1. Release binaries: done with `v1.26.1-dc2`
+### 1. Release binaries: `v1.26.1-dc2` is published, the next tag is pending
 
 `v1.26.1-dc2` was tagged on 2026-12-21: its Release, Docker and Development workflows are
-green and the release page lists the binaries. Do not move a published tag; the next release
-is a new tag. The image pin for the cluster lives in `cosmos-gitops` (section 3).
+green and the release page lists the binaries. Do not move a published tag. A new tag is
+pending: publish it after PR #39 is merged, so that it has the archive and the pairing fix. The image pin for the cluster lives in `cosmos-gitops` (section 3).
 
 ### 2. Create the Vault secret (operator only)
 
@@ -77,18 +90,21 @@ chat or ticket.
 
 Check: `kubectl -n conversation-robot get externalsecret matterbridge-env` shows `SecretSynced`.
 
-### 3. Sync and pair on dc-dese (operator only)
+### 3. Sync and pair on dc-prod (operator only)
 
-1. Sync the conversation-robot application in Argo CD on dc-dese.
-2. Both containers start: `kubectl -n conversation-robot get pods` shows `2/2 Running`.
-3. Pair WhatsApp: the first start prints a QR code in the matterbridge container log; scan it with
+1. After PR #39 is merged, publish a new release tag and pin its image in `cosmos-gitops`: the pinned
+   `v1.26.1-dc1` has neither the archive nor the pairing fix. To keep the history, set `ArchiveDir` and
+   `FullHistorySync=true` before pairing.
+2. Point the ApplicationSet to dc-prod, then sync the conversation-robot application in Argo CD.
+3. Both containers start: `kubectl -n conversation-robot get pods` shows `2/2 Running`.
+4. Pair WhatsApp: the first start prints a QR code in the matterbridge container log; scan it with
    the pilot number. The session is kept at `/data/whatsapp-pilot`.
-4. Invite the Discord bot to the Cosmos server with the permissions the
+5. Invite the Discord bot to the Cosmos server with the permissions the
    [Discord bridge docs](../protocols/discord/README.md) list.
-5. Send a message on each side and see it relayed, and see the signed webhook delivery arrive at
+6. Send a message on each side and see it relayed, and see the signed webhook delivery arrive at
    `cosmos-hook`.
 
-Promote to dc-prod and dc-control only after dc-dese is accepted, as cosmos-main's AGENTS.md describes.
+Promotion to dc-control follows cosmos-main's AGENTS.md.
 
 ### 4. Enable the MCP route (ai-hub#2845 and #2847 are merged)
 
@@ -117,4 +133,5 @@ and asks for disclosure of any LLM use.
 Not verified: the cluster, Vault, Argo CD, the MCP route on a host, and the real chat accounts
 other than WhatsApp - Discord, Telegram over MTProto (needs `ApiID`/`ApiHash` and a bot), XMPP
 replies and reactions, and Matrix reactions - were only exercised by unit tests. WhatsApp was
-exercised locally on 2026-12-21 (pairing and the return relay), not in the cluster.
+exercised locally on 2026-12-21 (pairing and the return relay), not in the cluster. The new pairing
+with the archive has not succeeded yet.

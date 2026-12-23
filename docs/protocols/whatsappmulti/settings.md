@@ -14,6 +14,19 @@ Number you will use as a relay bot. Tip: Get some disposable sim card, don't rel
   Number="+48111222333"
   ```
 
+## PairPhone
+
+Pair with a code typed on the phone instead of a QR code. The code is written to the log and is valid
+for the account in `Number`. On the phone: WhatsApp > Linked devices > Link with phone number.
+Default false.
+
+- Setting: **OPTIONAL**
+- Format: *boolean*
+- Example:
+  ```toml
+  PairPhone=true
+  ```
+
 ## SessionFile
 
 First time that you login you will need to scan QR code, then credentials will

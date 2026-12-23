@@ -38,6 +38,18 @@ local. Sessões concorrentes no mesmo checkout duplicaram trabalho, e o gate
   nunca por rebase, stash ou force-push.
 - Configuração de agente não volta a ser versionada no projeto.
 
+## Emenda de 2026-12-23
+
+Substitui os itens 1, 2 e 4 da decisão no que diferem do texto abaixo:
+
+1. `master` é a ponta de integração e recebe os PRs, como o operador já havia definido em 07/11/2026
+   (ver "Branch model" em `docs/plans/2026-11-07-upstream-adoption.md`) e como no PR #38. `dc/main`
+   recebe `master` por `merge --no-ff`. `legacy/datacosmos-2026-11` continua congelada.
+2. Lanes, commits, PRs e itens do tracker passam só pelo `ai-hub wip`, nunca por `git`, `gh` ou `bd`
+   diretos (ordem do operador de 05/12/2026).
+3. O repositório não tem hook de commit que rode os testes. Antes de gravar, a lane roda os verbos do
+   `Makefile` citados no `AGENTS.md`.
+
 ## Evidência
 
 - `gc rig list --city ~/gc` -> rig `matterbridge` (prefixo `matterbridge`,
