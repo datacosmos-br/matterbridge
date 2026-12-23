@@ -1,11 +1,8 @@
 package bwhatsapp
 
 import (
-	"context"
-
 	"github.com/matterbridge-org/matterbridge/bridge/config"
 	"github.com/matterbridge-org/matterbridge/bridge/helper"
-	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -68,9 +65,7 @@ func (b *Bwhatsapp) sendReaction(msg *config.Message, target *Replyable) error {
 
 	reaction := b.wc.BuildReaction(chat, target.Sender, target.MessageID, shown)
 
-	var extra whatsmeow.SendRequestExtra
-
-	_, err = b.wc.SendMessage(context.Background(), chat, reaction, extra)
+	err = b.send(chat, reaction, b.wc.GenerateMessageID())
 	if err != nil {
 		return err
 	}

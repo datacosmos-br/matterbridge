@@ -58,6 +58,7 @@
   - matterbridge is now built with whatsappmulti backend enabled by default, unless the `nowhatsappmulti` build tag is passed
   - Docker images are now automatically built and published to `ghcr.io/matterbridge-org/matterbridge` ([#86](https://github.com/matterbridge-org/matterbridge/pull/86))
   - matterbridge will now apply a default `RemoteNickFormat` setting of `"[{PROTOCOL}] <{NICK}> "` which may be overridden by individual bridge settings, environment variables, or the `General` section of the config file, fulfilling the enhancement requested at ([#162](https://github.com/matterbridge-org/matterbridge/issues/162))
+  - whatsapp can keep a private archive of every chat with the new `ArchiveDir` setting, including the history the phone sends and, with `FullHistorySync` and `BackfillPerHour`, older messages. See the Archive section in [docs/protocols/whatsappmulti](docs/protocols/whatsappmulti/README.md#archive).
   - emoji reactions can now be bridged with the new `Reactions` setting (off by default): in both directions for discord, slack, matrix, mattermost, whatsapp and telegram, and to fluxer and stoat. See the `Reactions` section in [docs/settings.md](docs/settings.md) for the permissions each platform needs.
 - matrix
   - Supports MSC4144/puppeting ([#232](https://github.com/matterbridge-org/matterbridge/pulls/232)). See also [MSC4144](https://github.com/matrix-org/matrix-spec-proposals/pulls/4144). Note that this is useless unless you have a client that can display these. Clients that don't will fall back to displaying e.g. `Nick: msg`.

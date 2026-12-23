@@ -26,9 +26,10 @@ type InventoryChat struct {
 	Name string `json:"name"`
 }
 
-// contactName returns the best display name of a contact.
+// contactName returns the best display name of a contact: the full or first name
+// of the address book, the business name and then the push name.
 func contactName(contact types.ContactInfo) string {
-	for _, name := range []string{contact.FullName, contact.PushName, contact.FirstName, contact.BusinessName} {
+	for _, name := range []string{contact.FullName, contact.FirstName, contact.BusinessName, contact.PushName} {
 		if name != "" {
 			return name
 		}
@@ -83,35 +84,9 @@ func writeInventory(path string, groups []*types.GroupInfo, contacts map[types.J
 		return Inventory{}, fmt.Errorf("create inventory directory %s: %w", dir, err)
 	}
 
-	tmp, err := os.CreateTemp(dir, ".inventory-*")
+	err = writeFileAtomic(path, data)
 	if err != nil {
-		return Inventory{}, fmt.Errorf("create inventory temporary file: %w", err)
-	}
-
-	tmpName := tmp.Name()
-
-	defer func() { _ = os.Remove(tmpName) }()
-
-	_, err = tmp.Write(data)
-	if err != nil {
-		_ = tmp.Close()
 		return Inventory{}, fmt.Errorf("write inventory: %w", err)
-	}
-
-	err = tmp.Chmod(0o600)
-	if err != nil {
-		_ = tmp.Close()
-		return Inventory{}, fmt.Errorf("chmod inventory: %w", err)
-	}
-
-	err = tmp.Close()
-	if err != nil {
-		return Inventory{}, fmt.Errorf("close inventory: %w", err)
-	}
-
-	err = os.Rename(tmpName, path)
-	if err != nil {
-		return Inventory{}, fmt.Errorf("replace inventory %s: %w", path, err)
 	}
 
 	return inventory, nil

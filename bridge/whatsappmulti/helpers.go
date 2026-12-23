@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
@@ -19,12 +18,6 @@ var (
 	errReactionWithoutAuthor  = errors.New("group reaction does not name the reacted message author")
 	errRevokeWithoutTarget    = errors.New("revoke has no target message ID")
 )
-
-type ProfilePicInfo struct {
-	URL    string `json:"eurl"`
-	Tag    string `json:"tag"`
-	Status int16  `json:"status"`
-}
 
 func (b *Bwhatsapp) reloadContacts() {
 	if _, err := b.wc.Store.Contacts.GetAllContacts(context.Background()); err != nil {
@@ -174,19 +167,6 @@ func (b *Bwhatsapp) getSenderNotify(senderJid types.JID) string {
 	return "someone"
 }
 
-func (b *Bwhatsapp) GetProfilePicThumb(jid string) (*types.ProfilePictureInfo, error) {
-	pjid, _ := types.ParseJID(jid)
-
-	info, err := b.wc.GetProfilePictureInfo(context.Background(), pjid, &whatsmeow.GetProfilePictureParams{
-		Preview: true,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get avatar: %v", err)
-	}
-
-	return info, nil
-}
-
 func isGroupJid(identifier string) bool {
 	return strings.HasSuffix(identifier, "@g.us") ||
 		strings.HasSuffix(identifier, "@temp") ||
@@ -250,9 +230,7 @@ func (b *Bwhatsapp) sendEdit(chat types.JID, messageID types.MessageID, text str
 
 	edit := b.wc.BuildEdit(chat, messageID, &waE2E.Message{Conversation: &text})
 
-	_, err := b.wc.SendMessage(context.Background(), chat, edit, whatsmeow.SendRequestExtra{ID: b.wc.GenerateMessageID()})
-
-	return "", err
+	return "", b.send(chat, edit, b.wc.GenerateMessageID())
 }
 
 func (b *Bwhatsapp) parseMessageID(id string) (*Replyable, error) {
@@ -304,22 +282,30 @@ func getParentIdFromCtx(ci *waE2E.ContextInfo) string {
 // message. Otherwise the revoked message belongs to the sender of the revoke,
 // which is the case for every revoke in a direct chat.
 func getRevokedMessageID(info types.MessageInfo, key *waCommon.MessageKey) (string, error) {
-	if key.GetID() == "" {
-		return "", fmt.Errorf("%w: revoke from %s in %s", errRevokeWithoutTarget, info.Sender, info.Chat)
+	sender, err := revokedSender(info, key)
+	if err != nil {
+		return "", err
 	}
 
-	sender := info.Sender
+	return getMessageIdFormat(sender, key.GetID()), nil
+}
+
+// revokedSender returns who sent the message getRevokedMessageID identifies.
+func revokedSender(info types.MessageInfo, key *waCommon.MessageKey) (types.JID, error) {
+	if key.GetID() == "" {
+		return types.EmptyJID, fmt.Errorf("%w: revoke from %s in %s", errRevokeWithoutTarget, info.Sender, info.Chat)
+	}
 
 	if participant := key.GetParticipant(); participant != "" {
 		parsed, err := types.ParseJID(participant)
 		if err != nil {
-			return "", fmt.Errorf("revoke of message %s has invalid participant %q: %w", key.GetID(), participant, err)
+			return types.EmptyJID, fmt.Errorf("revoke of message %s has invalid participant %q: %w", key.GetID(), participant, err)
 		}
 
-		sender = parsed
+		return parsed, nil
 	}
 
-	return getMessageIdFormat(sender, key.GetID()), nil
+	return info.Sender, nil
 }
 
 func getMessageIdFormat(jid types.JID, messageID string) string {

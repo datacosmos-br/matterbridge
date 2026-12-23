@@ -1564,16 +1564,35 @@ SessionFile="session-48111222333.gob"
 # optional (default empty: no inventory is written)
 InventoryFile="/var/lib/matterbridge/whatsapp-inventory.json"
 
-# Sequential history download: messages received from the phone's history sync
-# are stored one by one in this JSONL file (mode 0600) and never relayed to
-# other bridges.
-# optional (default empty: history is not stored)
-HistoryFile="/var/lib/matterbridge/whatsapp-history.jsonl"
+# Private archive of every chat, relayed or not: received and sent messages,
+# their edits and deletes, and the history the phone sends. The history is
+# never relayed to other bridges, and its original chunks are kept in raw/.
+# Only the owner can read the directory; the messages in it are not encrypted.
+# optional (default empty: nothing is archived)
+ArchiveDir="/var/lib/matterbridge/whatsapp-archive"
 
-# Pause in milliseconds between stored history messages, to load the backlog
-# slowly.
-# optional (default 0: no pause)
-HistoryThrottleMS=50
+# With ArchiveDir, the files (not videos or stickers) of the chats classified as
+# work are downloaded one at a time, newest first, with this pause in
+# milliseconds between two of them. Files of other chats are never downloaded.
+# optional (default 3000, also used for 0)
+MediaPauseMS=3000
+
+# Files over this size in MB are not downloaded to the archive.
+# optional (default 100, also used for 0)
+MediaMaxMB=100
+
+# Ask the phone for its whole history instead of the recent part. It only has
+# effect while pairing, so set it, with ArchiveDir, before the first login.
+# optional (default false)
+FullHistorySync=true
+
+# With ArchiveDir, ask the phone for the older messages that pairing did not
+# bring, only of the chats classified as work, one chat at a time. This is the
+# most requests, of 50 messages each, sent in an hour, spread evenly over it.
+# The phone must be online to answer. Keep it low, as 10: WhatsApp may
+# restrict an account that asks too much.
+# optional (default 0, which turns it off)
+BackfillPerHour=0
 
 # If your terminal is white we need to invert QR code in order for it to be scanned properly
 # optional (default false)
