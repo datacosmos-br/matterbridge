@@ -632,3 +632,14 @@ func TestLinkUsesIndexes(t *testing.T) {
 		}
 	}
 }
+
+// TestLinkedPendingEditKeepsRaw links two copies of an edit whose message has
+// not arrived, of which only the one under the hidden address has its raw.
+func TestLinkedPendingEditKeepsRaw(t *testing.T) {
+	a := openTest(t)
+	store(t, a, Batch{Edits: []Edit{{MessageKey: phoneKey, Time: at(20), Text: revised}}})
+	store(t, a, Batch{Edits: []Edit{{MessageKey: lidKey, Time: at(20), Text: revised, Raw: []byte("raw edit")}}})
+	link(t, a)
+	store(t, a, Batch{Messages: []Message{full(phoneKey)}})
+	require.Equal(t, "raw edit", rawOf(t, a, "messages"))
+}

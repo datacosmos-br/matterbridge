@@ -50,6 +50,7 @@ require (
 	golang.org/x/oauth2 v0.37.0
 	golang.org/x/text v0.45.0
 	gomod.garykim.dev/nc-talk v0.3.0
+	google.golang.org/protobuf v1.36.12
 	layeh.com/gumble v0.0.0-20221205141517-d1df60a3cc14
 	maunium.net/go/mautrix v0.29.1-0.20260722181210-2ee6142f1dd5
 	modernc.org/sqlite v1.37.0
@@ -165,7 +166,6 @@ require (
 	golang.org/x/tools v0.54.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261026165753-2ffab32bce7e // indirect
 	google.golang.org/grpc v1.85.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	modernc.org/libc v1.65.6 // indirect

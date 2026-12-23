@@ -552,3 +552,22 @@ func TestHistoryWorkerIndexesMarkedChunkAtStart(t *testing.T) {
 	}, 5*time.Second, time.Millisecond)
 	eventuallyIndexed(t, b)
 }
+
+// Addresses hold phone numbers, and what is wrong with a chunk goes to the log.
+func TestInvalidHistoryAddressIsNotNamed(t *testing.T) {
+	b := newCaptureBridge(t)
+	invalid := "5511999990001.1.1@s.whatsapp.net"
+
+	var errs indexErrors
+
+	conversation := new(waHistorySync.Conversation)
+	conversation.ID = &invalid
+	indexConversation(t.Context(), b.capture.archive, nil, conversation, archive.SourceHistory, &errs)
+	linkStrings(t.Context(), b.capture.archive, invalid, invalid, &errs)
+
+	require.Len(t, errs.skipped, 2)
+
+	text := errors.Join(errs.skipped...).Error()
+	require.Contains(t, text, "address")
+	require.NotContains(t, text, "5511999990001")
+}

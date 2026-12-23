@@ -30,7 +30,7 @@ var (
 func (a *Archive) StoreMedia(ctx context.Context, key MessageKey, content io.Reader) error {
 	err := a.storeMedia(ctx, key, content)
 	if err != nil {
-		return fmt.Errorf("store media of %s in %s: %w", key.ID, key.Chat, err)
+		return fmt.Errorf("store media of %s: %w", key.ID, err)
 	}
 
 	return nil
@@ -179,13 +179,13 @@ func removeStaleMedia(root *os.Root) error {
 // SetMediaState records why the bytes of a media are not in the archive; stored media is refused.
 func (a *Archive) SetMediaState(ctx context.Context, key MessageKey, state MediaState, reason string) error {
 	if state == MediaStored {
-		return fmt.Errorf("set media state of %s in %s: %w", key.ID, key.Chat, errStoredWithoutBytes)
+		return fmt.Errorf("set media state of %s: %w", key.ID, errStoredWithoutBytes)
 	}
 
 	err := a.updateMedia(ctx, key, `UPDATE media SET state = ?4, reason = ?5
 		WHERE chat = ?1 AND sender = ?2 AND id = ?3 AND state <> 'stored'`, state, reason)
 	if err != nil {
-		return fmt.Errorf("set media state of %s in %s: %w", key.ID, key.Chat, err)
+		return fmt.Errorf("set media state of %s: %w", key.ID, err)
 	}
 
 	return nil
@@ -196,7 +196,7 @@ func (a *Archive) SetTranscript(ctx context.Context, key MessageKey, text, sourc
 	err := a.updateMedia(ctx, key, `UPDATE media SET transcript = ?4, transcript_source = ?5
 		WHERE chat = ?1 AND sender = ?2 AND id = ?3`, text, source)
 	if err != nil {
-		return fmt.Errorf("set transcript of %s in %s: %w", key.ID, key.Chat, err)
+		return fmt.Errorf("set transcript of %s: %w", key.ID, err)
 	}
 
 	return nil

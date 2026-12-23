@@ -23,7 +23,7 @@ func (b *Bwhatsapp) eventHandler(evt any) bool {
 	case *events.Message:
 		return b.handleMessage(e)
 	case *events.UndecryptableMessage:
-		b.Log.Warnf("Failed to decrypt message %s in %s", e.Info.ID, e.Info.Chat)
+		b.Log.Warnf("Failed to decrypt message %s", e.Info.ID)
 	case *events.GroupInfo:
 		b.handleGroupInfo(e)
 	}
@@ -189,6 +189,7 @@ func (b *Bwhatsapp) handleEditMessage(message *events.Message) {
 		Username: b.getSenderName(message.Info),
 		Text:     text,
 		Channel:  message.Info.Chat.String(),
+		Avatar:   b.avatar(message.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Event:    config.EventMsgEdit,
@@ -230,6 +231,7 @@ func (b *Bwhatsapp) handlePollMessage(msg *events.Message) {
 		Username:  b.getSenderName(msg.Info),
 		Text:      pollText(poll),
 		Channel:   msg.Info.Chat.String(),
+		Avatar:    b.avatar(msg.Info.Chat, senderJID),
 		Account:   b.Account,
 		Protocol:  b.Protocol,
 		Timestamp: msg.Info.Timestamp,
@@ -298,6 +300,7 @@ func (b *Bwhatsapp) handleTextMessage(messageInfo types.MessageInfo, msg *waE2E.
 		Username: senderName,
 		Text:     text,
 		Channel:  channel.String(),
+		Avatar:   b.avatar(channel, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
@@ -327,6 +330,7 @@ func (b *Bwhatsapp) handleImageMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
@@ -387,6 +391,7 @@ func (b *Bwhatsapp) handleStickerMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
@@ -431,6 +436,7 @@ func (b *Bwhatsapp) handleVideoMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
@@ -494,6 +500,7 @@ func (b *Bwhatsapp) handleAudioMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),
@@ -548,6 +555,7 @@ func (b *Bwhatsapp) handleDocumentMessage(msg *events.Message) {
 		UserID:   b.senderUser(senderJID).String(),
 		Username: senderName,
 		Channel:  msg.Info.Chat.String(),
+		Avatar:   b.avatar(msg.Info.Chat, senderJID),
 		Account:  b.Account,
 		Protocol: b.Protocol,
 		Extra:    make(map[string][]any),

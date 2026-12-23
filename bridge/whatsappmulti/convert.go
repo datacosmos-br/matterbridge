@@ -135,7 +135,7 @@ func archiveChange(evt *events.Message, source archive.Source) (archive.Batch, e
 
 	raw, err := proto.Marshal(evt.RawMessage)
 	if err != nil {
-		return archive.Batch{}, fmt.Errorf("encode message %s in %s: %w", evt.Info.ID, evt.Info.Chat, err)
+		return archive.Batch{}, fmt.Errorf("encode message %s: %w", evt.Info.ID, err)
 	}
 
 	archived := newArchiveMessage(evt.Info, source)
@@ -193,12 +193,12 @@ func revokeChange(evt *events.Message, protocol *waE2E.ProtocolMessage) (archive
 func editChange(evt *events.Message, source archive.Source, target types.MessageID, content *waE2E.Message) (archive.Batch, error) {
 	content, _ = unwrap(content)
 	if target == "" || !hasContent(content) {
-		return archive.Batch{}, fmt.Errorf("%w: %s in %s", errEditWithoutTarget, evt.Info.ID, evt.Info.Chat)
+		return archive.Batch{}, fmt.Errorf("%w: %s", errEditWithoutTarget, evt.Info.ID)
 	}
 
 	raw, err := proto.Marshal(evt.RawMessage)
 	if err != nil {
-		return archive.Batch{}, fmt.Errorf("encode edit %s in %s: %w", evt.Info.ID, evt.Info.Chat, err)
+		return archive.Batch{}, fmt.Errorf("encode edit %s: %w", evt.Info.ID, err)
 	}
 
 	edited := newArchiveMessage(evt.Info, source)

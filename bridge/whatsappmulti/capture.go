@@ -133,7 +133,7 @@ func (c *capture) live(message *events.Message) bool {
 
 	err := c.store(ctx, message)
 	if err != nil {
-		c.log.Errorf("Failed to archive message %s in %s: %v", info.ID, info.Chat, err)
+		c.log.Errorf("Failed to archive message %s: %v", info.ID, err)
 	}
 
 	return true
@@ -159,7 +159,7 @@ func (c *capture) readable(ctx context.Context, message *events.Message) *events
 	}
 
 	if err != nil {
-		c.log.Errorf("Failed to decrypt message %s in %s: %v", message.Info.ID, message.Info.Chat, err)
+		c.log.Errorf("Failed to decrypt message %s: %v", message.Info.ID, rootCause(err))
 		return message
 	}
 

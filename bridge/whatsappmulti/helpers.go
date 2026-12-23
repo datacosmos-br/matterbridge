@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
@@ -17,6 +19,7 @@ var (
 	errReactionWithoutMessage = errors.New("reaction does not reference a message")
 	errReactionWithoutAuthor  = errors.New("group reaction does not name the reacted message author")
 	errRevokeWithoutTarget    = errors.New("revoke has no target message ID")
+	errRevokeAuthor           = errors.New("revoke names an invalid author")
 )
 
 func (b *Bwhatsapp) reloadContacts() {
@@ -167,6 +170,48 @@ func (b *Bwhatsapp) getSenderNotify(senderJid types.JID) string {
 	return "someone"
 }
 
+// avatarTimeout limits how long a photo can hold the message it goes with.
+const avatarTimeout = 10 * time.Second
+
+// avatar returns the address of the photo of a sender in a bridged chat. It is
+// asked for once, when it is first needed: asking for all the contacts at the
+// start is a burst of requests that no person makes.
+func (b *Bwhatsapp) avatar(chat, sender types.JID) string {
+	if _, bridged := b.Channels[chat.String()+b.Account]; !bridged {
+		return ""
+	}
+
+	jid := b.senderUser(sender)
+
+	if known, asked := b.avatars.Get(jid); asked {
+		return known
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), avatarTimeout)
+	defer cancel()
+
+	address, err := b.picture(ctx, jid)
+	if err != nil {
+		b.Log.Debugf("Could not get a profile photo: %v", rootCause(err))
+	}
+
+	b.avatars.Add(jid, address)
+
+	return address
+}
+
+func (b *Bwhatsapp) profilePicture(ctx context.Context, jid types.JID) (string, error) {
+	params := new(whatsmeow.GetProfilePictureParams)
+	params.Preview = true
+
+	info, err := b.wc.GetProfilePictureInfo(ctx, jid, params)
+	if err != nil || info == nil {
+		return "", err
+	}
+
+	return info.URL, nil
+}
+
 func isGroupJid(identifier string) bool {
 	return strings.HasSuffix(identifier, "@g.us") ||
 		strings.HasSuffix(identifier, "@temp") ||
@@ -293,13 +338,13 @@ func getRevokedMessageID(info types.MessageInfo, key *waCommon.MessageKey) (stri
 // revokedSender returns who sent the message getRevokedMessageID identifies.
 func revokedSender(info types.MessageInfo, key *waCommon.MessageKey) (types.JID, error) {
 	if key.GetID() == "" {
-		return types.EmptyJID, fmt.Errorf("%w: revoke from %s in %s", errRevokeWithoutTarget, info.Sender, info.Chat)
+		return types.EmptyJID, errRevokeWithoutTarget
 	}
 
 	if participant := key.GetParticipant(); participant != "" {
 		parsed, err := types.ParseJID(participant)
 		if err != nil {
-			return types.EmptyJID, fmt.Errorf("revoke of message %s has invalid participant %q: %w", key.GetID(), participant, err)
+			return types.EmptyJID, fmt.Errorf("%w: message %s", errRevokeAuthor, key.GetID())
 		}
 
 		return parsed, nil

@@ -205,7 +205,7 @@ func TestMediaFailureBacksOff(t *testing.T) {
 	}
 
 	assert.Contains(t, output.String(), "BAD")
-	assert.Contains(t, output.String(), testGroup.String())
+	assert.NotContains(t, output.String(), testGroup.String())
 	assert.NotContains(t, output.String(), testFileName)
 	assert.NotContains(t, output.String(), "host/bad")
 
@@ -413,7 +413,7 @@ func TestRefusedFilesDoNotHoldTheOthers(t *testing.T) {
 	receive(b, testGroup, "NEWEST", 3, document("/newest"))
 
 	fake := &fakeMedia{errs: map[string]error{
-		newPath: refusal(http.StatusBadGateway), "/newest": refusal(http.StatusServiceUnavailable),
+		newPath: refusal(http.StatusBadGateway), "/newest": refusal(http.StatusTooManyRequests),
 	}}
 
 	require.Eventually(t, func() bool {

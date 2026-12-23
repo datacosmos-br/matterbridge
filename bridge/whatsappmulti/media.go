@@ -28,6 +28,8 @@ const (
 	mediaPoll     = time.Minute
 	mediaRetry    = time.Minute
 	mediaMaxRetry = 6 * time.Hour
+	// mediaMaxPause is shorter, as it also holds the files that arrive meanwhile.
+	mediaMaxPause = 30 * time.Minute
 	mediaTimeout  = 10 * time.Minute
 	mediaMaxTries = 10 // over about 8 hours
 )
@@ -179,18 +181,18 @@ func (w *mediaWorker) take(ctx context.Context, source mediaSource, item archive
 		return // stopped: the file stays pending for the next start
 	}
 
-	if httpStatus(err) == http.StatusTooManyRequests {
-		return // no fault of the file, and the whole queue waits
-	}
-
 	if isRefusal(httpStatus(err)) {
 		w.unserved[item.MessageKey] = true
+	}
+
+	if httpStatus(err) == http.StatusTooManyRequests {
+		return // no fault of the file, and the whole queue waits
 	}
 
 	failure, delay := w.failed[item.MessageKey].postpone(w.retry, mediaMaxRetry)
 	w.failed[item.MessageKey] = failure
 
-	w.log.Warnf("Failed to archive media of message %s in %s, next try in %s: %v", item.ID, item.Chat, delay, withoutURL(err))
+	w.log.Warnf("Failed to archive media of message %s, next try in %s: %v", item.ID, delay, withoutURL(err))
 }
 
 func (w *mediaWorker) fetch(ctx context.Context, source mediaSource, item archive.PendingMedia) error {
@@ -267,7 +269,7 @@ func (w *mediaWorker) download(ctx context.Context, source mediaSource, file wha
 func (w *mediaWorker) settle(ctx context.Context, item archive.PendingMedia, state archive.MediaState, reason string) error {
 	err := w.archive.SetMediaState(context.WithoutCancel(ctx), item.MessageKey, state, reason)
 	if err == nil {
-		w.log.Infof("Media of message %s in %s is %s: %s", item.ID, item.Chat, state, reason)
+		w.log.Infof("Media of message %s is %s: %s", item.ID, state, reason)
 	}
 
 	return err
@@ -295,7 +297,7 @@ func (w *mediaWorker) heed(status int, served bool) {
 	case isRefusal(status):
 		var delay time.Duration
 
-		w.refused, delay = w.refused.postpone(w.retry, mediaMaxRetry)
+		w.refused, delay = w.refused.postpone(w.retry, mediaMaxPause)
 		w.log.Warnf("The media server refuses downloads with status %d, next one in %s", status, delay)
 	}
 }

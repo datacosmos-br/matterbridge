@@ -80,7 +80,7 @@ func TestCursorOfUnreadableChatRevealsNothing(t *testing.T) {
 		t.Helper()
 
 		page, readErr := a.ReadChat(t.Context(), nil, chat, before, 10)
-		require.EqualError(t, readErr, fmt.Sprintf("read chat %s: %s: row %d", chat, ErrUnknownCursor, before))
+		require.EqualError(t, readErr, fmt.Sprintf("read chat: %s: row %d", ErrUnknownCursor, before))
 		require.ErrorIs(t, readErr, ErrUnknownCursor)
 		require.Empty(t, page)
 	}

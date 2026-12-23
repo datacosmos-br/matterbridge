@@ -230,8 +230,10 @@ func TestMalformedItemsAreSkipped(t *testing.T) {
 		{k, changeDelete, noTime},
 		{key("", "Q"), changeDelete, noChat},
 	}, skipped.Items)
-	require.ErrorContains(t, err, `delete: no time (id "GOOD", chat "`+workChat+`", sender "`+alice+`")`)
+	require.ErrorContains(t, err, `delete: no time (id "GOOD")`)
 	require.NotContains(t, err.Error(), secret)
+	require.NotContains(t, err.Error(), workChat)
+	require.NotContains(t, err.Error(), alice)
 
 	got := only(t, a)
 	require.Equal(t, revised, got.Text)

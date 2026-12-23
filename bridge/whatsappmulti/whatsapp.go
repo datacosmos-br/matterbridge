@@ -63,6 +63,9 @@ type Bwhatsapp struct {
 	reactions    *lru.Cache[string, string]
 	botReactions *helper.SingleReaction
 	capture      *capture
+	// avatars holds the photo of each sender asked for, also when there is none.
+	avatars *lru.Cache[types.JID, string]
+	picture func(ctx context.Context, jid types.JID) (string, error)
 }
 
 type Replyable struct {
@@ -84,8 +87,10 @@ func New(cfg *bridge.Config) bridge.Bridger {
 		users:        make(map[string]types.ContactInfo),
 		botReactions: helper.NewSingleReaction(5000),
 	}
+	b.picture = b.profilePicture
 
 	b.reactions, _ = lru.New[string, string](5000)
+	b.avatars, _ = lru.New[types.JID, string](5000)
 
 	return b
 }

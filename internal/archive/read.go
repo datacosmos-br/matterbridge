@@ -151,7 +151,7 @@ func matchWords(text string) string {
 func (a *Archive) ReadChat(ctx context.Context, classes Classes, chat string, before int64, limit int) ([]Message, error) {
 	msgs, err := a.readChat(ctx, classes, chat, before, limit)
 	if err != nil {
-		return nil, fmt.Errorf("read chat %s: %w", chat, err)
+		return nil, fmt.Errorf("read chat: %w", err)
 	}
 
 	return msgs, nil
@@ -187,7 +187,7 @@ func (a *Archive) MediaOf(ctx context.Context, classes Classes, key MessageKey) 
 
 	stored, err := resolve(ctx, a.db, key)
 	if err != nil {
-		return Media{}, false, fmt.Errorf("read media of %s in %s: %w", key.ID, key.Chat, err)
+		return Media{}, false, fmt.Errorf("read media of %s: %w", key.ID, err)
 	}
 
 	list, err := classes.list()
@@ -203,7 +203,7 @@ func (a *Archive) MediaOf(ctx context.Context, classes Classes, key MessageKey) 
 	}
 
 	if err != nil {
-		return Media{}, false, fmt.Errorf("read media of %s in %s: %w", key.ID, key.Chat, err)
+		return Media{}, false, fmt.Errorf("read media of %s: %w", key.ID, err)
 	}
 
 	if m.Path != "" {

@@ -165,8 +165,7 @@ var foldMoves = []string{
 
 	`INSERT INTO pending_changes (chat, sender, id, change, ts, text, raw)
 		SELECT moves.to_chat, moves.to_sender, p.id, p.change, p.ts, p.text, p.raw
-		FROM moves CROSS JOIN pending_changes p ON p.chat = moves.chat AND p.sender = moves.sender AND p.id = moves.id WHERE true
-		ON CONFLICT DO NOTHING`,
+		FROM moves CROSS JOIN pending_changes p ON p.chat = moves.chat AND p.sender = moves.sender AND p.id = moves.id WHERE true` + keepVersion,
 	`DELETE FROM pending_changes WHERE (chat, sender, id) IN (SELECT chat, sender, id FROM moves)`,
 }
 

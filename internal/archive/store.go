@@ -31,10 +31,11 @@ type SkippedError struct {
 	Items []SkippedItem
 }
 
+// Error leaves out the addresses, as they hold phone numbers and it goes to the logs.
 func (e *SkippedError) Error() string {
 	items := make([]string, 0, len(e.Items))
 	for _, i := range e.Items {
-		items = append(items, fmt.Sprintf("%s: %s (id %q, chat %q, sender %q)", i.Kind, i.Reason, i.ID, i.Chat, i.Sender))
+		items = append(items, fmt.Sprintf("%s: %s (id %q)", i.Kind, i.Reason, i.ID))
 	}
 
 	return "skipped malformed items: " + strings.Join(items, ", ")
@@ -101,21 +102,21 @@ func storeBatch(ctx context.Context, tx *sql.Tx, batch Batch, skipped *SkippedEr
 
 		err := storeMessage(ctx, tx, m)
 		if err != nil {
-			return fmt.Errorf("message %s in %s: %w", m.ID, m.Chat, err)
+			return fmt.Errorf("message %s: %w", m.ID, err)
 		}
 	}
 
 	for _, edit := range batch.Edits {
 		err := storeChange(ctx, tx, changeEdit, edit, skipped)
 		if err != nil {
-			return fmt.Errorf("edit of %s in %s: %w", edit.ID, edit.Chat, err)
+			return fmt.Errorf("edit of %s: %w", edit.ID, err)
 		}
 	}
 
 	for _, del := range batch.Deletes {
 		err := storeChange(ctx, tx, changeDelete, Edit{MessageKey: del.MessageKey, Time: del.Time}, skipped)
 		if err != nil {
-			return fmt.Errorf("delete of %s in %s: %w", del.ID, del.Chat, err)
+			return fmt.Errorf("delete of %s: %w", del.ID, err)
 		}
 	}
 
@@ -328,7 +329,7 @@ func (a *Archive) UpsertChat(ctx context.Context, jid, name string, kind ChatKin
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("archive chat %s: %w", jid, err)
+		return fmt.Errorf("archive chat: %w", err)
 	}
 
 	return nil
@@ -351,7 +352,7 @@ func (a *Archive) SetClass(ctx context.Context, jid string, c Classification) er
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("classify chat %s: %w", jid, err)
+		return fmt.Errorf("classify chat: %w", err)
 	}
 
 	return nil
@@ -362,7 +363,7 @@ func (a *Archive) SetClass(ctx context.Context, jid string, c Classification) er
 func (a *Archive) UpsertPerson(ctx context.Context, p Person) error {
 	err := a.write(ctx, func(tx *sql.Tx) error { return upsertPerson(ctx, tx, p) })
 	if err != nil {
-		return fmt.Errorf("archive person %s: %w", p.JID, err)
+		return fmt.Errorf("archive person: %w", err)
 	}
 
 	return nil
@@ -389,7 +390,7 @@ func (a *Archive) SaveSync(ctx context.Context, s SyncState) error {
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("save sync state of %s: %w", s.Chat, err)
+		return fmt.Errorf("save sync state: %w", err)
 	}
 
 	return nil
@@ -401,7 +402,7 @@ func (a *Archive) LoadSync(ctx context.Context, chat string) (SyncState, error) 
 
 	jid, err := canonical(ctx, a.db, chat)
 	if err != nil {
-		return SyncState{}, fmt.Errorf("load sync state of %s: %w", chat, err)
+		return SyncState{}, fmt.Errorf("load sync state: %w", err)
 	}
 
 	s := SyncState{Chat: jid}
@@ -410,7 +411,7 @@ func (a *Archive) LoadSync(ctx context.Context, chat string) (SyncState, error) 
 		FROM sync_state WHERE chat = ?`, jid).
 		Scan(&oldest, &s.OldestID, &s.OldestSender, &s.OldestFromMe, &s.Complete, &requested, &s.Requests)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return s, fmt.Errorf("load sync state of %s: %w", chat, err)
+		return s, fmt.Errorf("load sync state: %w", err)
 	}
 
 	s.OldestTime, s.LastRequestAt = fromMillis(oldest), fromMillis(requested)

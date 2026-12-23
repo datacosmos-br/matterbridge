@@ -461,11 +461,11 @@ func TestArchiveFailureKeepsRelayAndHidesText(t *testing.T) {
 	logger.SetOutput(&output)
 	b.capture.log = logrus.NewEntry(logger)
 
-	b.handleMessage(liveEvent(testGroup, testPeer, "M1", textMessage("private words")))
+	b.handleMessage(liveEvent(testPeer, testPeer, "M1", textMessage("private words")))
 
 	assert.Len(t, b.Remote, 1)
 	assert.Contains(t, output.String(), "M1")
-	assert.Contains(t, output.String(), testGroup.String())
+	assert.NotContains(t, output.String(), testPeer.User)
 	assert.NotContains(t, output.String(), "private words")
 }
 
@@ -573,11 +573,11 @@ func TestUndecryptableMessageIsLogged(t *testing.T) {
 	b.Log.Logger.SetOutput(&output)
 
 	evt := new(events.UndecryptableMessage)
-	evt.Info.Chat, evt.Info.ID = testGroup, "M1"
+	evt.Info.Chat, evt.Info.ID = testPeer, "M1"
 
 	assert.True(t, b.eventHandler(evt))
 	assert.Contains(t, output.String(), "M1")
-	assert.Contains(t, output.String(), testGroup.String())
+	assert.NotContains(t, output.String(), testPeer.User)
 }
 
 func TestConnectNeedsArchive(t *testing.T) {

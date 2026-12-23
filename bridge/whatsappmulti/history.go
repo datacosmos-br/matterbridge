@@ -594,7 +594,7 @@ func linkStrings(ctx context.Context, a *archive.Archive, first, second string, 
 
 	err := errors.Join(firstErr, secondErr)
 	if err != nil {
-		errs.message(fmt.Errorf("history address: %w", err))
+		errs.message(errHistoryAddress)
 		return
 	}
 
@@ -604,7 +604,7 @@ func linkStrings(ctx context.Context, a *archive.Archive, first, second string, 
 func indexConversation(ctx context.Context, a *archive.Archive, parser *whatsmeow.Client, conversation *waHistorySync.Conversation, source archive.Source, errs *indexErrors) {
 	chat, err := types.ParseJID(conversation.GetID())
 	if err != nil || chat.IsEmpty() {
-		errs.message(fmt.Errorf("history chat %q has no valid address: %w", conversation.GetID(), errors.Join(err, errHistoryChat)))
+		errs.message(errHistoryChat)
 		return
 	}
 
@@ -666,7 +666,10 @@ func indexConversation(ctx context.Context, a *archive.Archive, parser *whatsmeo
 	}
 }
 
-var errHistoryChat = errors.New("invalid history chat")
+var (
+	errHistoryChat    = errors.New("history chat has no valid address")
+	errHistoryAddress = errors.New("history has an invalid address")
+)
 
 // historyChange converts a history message. One that whatsmeow can not parse, as
 // its sender is unknown, keeps its content and the sender that its key names.
