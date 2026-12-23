@@ -159,10 +159,10 @@
     ([#240](https://github.com/matterbridge-org/matterbridge/pull/240))
 - whatsapp
   - the whatsappmulti backend no longer panics when a message is deleted without a participant
-  - the whatsappmulti backend asks for the photo of a sender when a message of theirs is first relayed, not for all the contacts at the start
     in its key (any deletion in a direct chat, or a group member deleting their own message),
     when a reply quotes a message without naming its author, or when another bridge sends a
     message with an empty attachment list ([#264](https://github.com/matterbridge-org/matterbridge/issues/264))
+  - the whatsappmulti backend asks for the photo of a sender when a message of theirs is first relayed, not for all the contacts at the start
 
 ## Upstream
 
