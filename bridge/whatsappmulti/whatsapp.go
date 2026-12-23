@@ -19,6 +19,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
 	_ "modernc.org/sqlite" // needed for sqlite
@@ -43,12 +44,27 @@ const (
 	cfgPairPhone = "PairPhone"
 )
 
+const (
+	// firstCodeTimeout is how long WhatsApp may take to accept a new connection.
+	firstCodeTimeout = time.Minute
+	// pairingTimeout is a limit for a pairing whose outcome is never reported:
+	// WhatsApp itself ends one that nobody completes in about 160 seconds.
+	pairingTimeout = 5 * time.Minute
+	// loginTimeout is how long the login that follows a pairing may take. The
+	// first one uploads the encryption keys, which is slow on a loaded machine.
+	loginTimeout = 5 * time.Minute
+)
+
 // Errors returned while pairing WhatsApp.
 var (
-	errNotPairedAfterQR = errors.New("failed to pair WhatsApp: no device was paired before the deadline")
-	errQRChannel        = errors.New("failed to get QR channel")
-	errConnectWhatsApp  = errors.New("failed to connect to WhatsApp")
-	errMissingNumber    = errors.New("whatsapp's telephone number need to be configured")
+	errNotPaired           = errors.New("failed to pair WhatsApp")
+	errNoFirstCode         = errors.New("WhatsApp did not offer a pairing")
+	errPairingTimeout      = errors.New("no outcome was reported before the deadline")
+	errLoginRefused        = errors.New("WhatsApp refused the login")
+	errNoLoginAfterPairing = errors.New("WhatsApp was paired but did not log in before the deadline: start again with the same SessionFile, without pairing")
+	errQRChannel           = errors.New("failed to get QR channel")
+	errConnectWhatsApp     = errors.New("failed to connect to WhatsApp")
+	errMissingNumber       = errors.New("whatsapp's telephone number need to be configured")
 )
 
 // Bwhatsapp Bridge structure keeping all the information needed for relying
@@ -474,38 +490,17 @@ func (b *Bwhatsapp) connect(device *store.Device) error {
 
 // logIn connects to WhatsApp, pairing the device first when it is new.
 func (b *Bwhatsapp) logIn() error {
-	firstlogin := false
-
-	var err error
-
 	if b.wc.Store.ID == nil {
-		firstlogin = true
-
 		if b.GetBool(cfgFullHistorySync) {
 			requestFullHistory(store.DeviceProps)
 		}
 
-		err = b.pairDevice()
-		if err != nil {
-			return err
-		}
-	} else {
-		err = b.wc.Connect()
-		if err != nil {
-			return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
-		}
+		return b.pairDevice()
 	}
 
-	// disconnect and reconnect on our first login/pairing
-	// for some reason the GetJoinedGroups in JoinChannel doesn't work on first login
-	if firstlogin {
-		b.wc.Disconnect()
-		time.Sleep(time.Second)
-
-		err = b.wc.Connect()
-		if err != nil {
-			return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
-		}
+	err := b.wc.Connect()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errConnectWhatsApp, err)
 	}
 
 	return nil
@@ -520,23 +515,24 @@ func (b *Bwhatsapp) sendMessage(rmsg config.Message, message *waE2E.Message) (st
 	return getMessageIdFormat(*b.wc.Store.ID, ID), err
 }
 
-// requirePairedAfterQR refuses to continue when the QR flow ended without a
-// paired device. After a timeout the store has no ID, and both the reconnect
-// and the contact/group queries would dereference the nil device.
-func (b *Bwhatsapp) requirePairedAfterQR() error {
-	if b.wc.Store.ID == nil {
-		return errNotPairedAfterQR
-	}
-
-	return nil
-}
-
 // pairDevice requests one pairing flow and waits for its outcome. It never
 // cycles: WhatsApp throttles code requests per number (429 rate-overlimit) and
 // expects one code per socket, so a new attempt is a new explicit start.
+//
+// It never closes the connection either. whatsmeow stores the device ID before
+// it sends the pairing confirmation, and the server then asks it to reconnect,
+// so a disconnect from here can cut the confirmation and void the pairing.
 func (b *Bwhatsapp) pairDevice() error {
+	// The handler comes before the one of the pairing channel, so the reason of
+	// a refusal is known when that channel closes. It also stays registered:
+	// removing it waits for the handlers that are running, and one that relays a
+	// message waits for the router, which only starts reading once this bridge
+	// has connected.
+	login := make(chan error, 1)
+	b.wc.AddEventHandler(b.pairingEvents(login))
+
 	qrChan, err := b.wc.GetQRChannel(context.Background())
-	if err != nil && !errors.Is(err, whatsmeow.ErrQRStoreContainsID) {
+	if err != nil {
 		return fmt.Errorf("%w: %w", errQRChannel, err)
 	}
 
@@ -546,44 +542,22 @@ func (b *Bwhatsapp) pairDevice() error {
 	}
 
 	if b.GetBool(cfgPairPhone) {
-		err = b.pairWithPhone(qrChan)
+		err = b.showPairingCode(qrChan)
 		if err != nil {
-			return err
-		}
-	} else {
-		b.showQR(qrChan)
-	}
-
-	return b.requirePairedAfterQR()
-}
-
-// showQR prints the rotating QR codes until the channel closes.
-func (b *Bwhatsapp) showQR(qrChan <-chan whatsmeow.QRChannelItem) {
-	if qrChan == nil {
-		return
-	}
-
-	for evt := range qrChan {
-		if evt.Event == "code" {
-			qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
-		} else {
-			b.Log.Infof("QR channel result: %s", evt.Event)
+			return withRefusal(err, login)
 		}
 	}
+
+	return b.finishPairing(qrChan, login)
 }
 
-// pairWithPhone shows the pairing code for the current websocket and waits
-// until the device is paired or the socket closes (~160s).
-func (b *Bwhatsapp) pairWithPhone(qrChan <-chan whatsmeow.QRChannelItem) error {
+// showPairingCode shows the code to type on the phone for the current websocket.
+func (b *Bwhatsapp) showPairingCode(qrChan <-chan whatsmeow.QRChannelItem) error {
 	// whatsmeow requires the websocket to be established; the first QR item
-	// proves it. The QR codes that keep arriving are drained and not shown.
-	waitForQR(qrChan, 20*time.Second)
-
-	if qrChan != nil {
-		go func() {
-			for range qrChan {
-			}
-		}()
+	// proves it. Code requests are throttled, so none is made before that.
+	err := b.awaitFirstCode(qrChan, firstCodeTimeout)
+	if err != nil {
+		return err
 	}
 
 	code, err := b.wc.PairPhone(context.Background(), b.GetString(cfgNumber), true, whatsmeow.PairClientChrome, "Chrome (Linux)")
@@ -591,29 +565,146 @@ func (b *Bwhatsapp) pairWithPhone(qrChan <-chan whatsmeow.QRChannelItem) error {
 		return fmt.Errorf("failed to get pairing code: %w", err)
 	}
 
-	b.Log.Infof("Pairing code: %s - enter it on the phone: WhatsApp > Linked devices > Link with phone number", code)
-
-	for b.wc.Store.ID == nil && b.wc.IsConnected() {
-		time.Sleep(time.Second)
-	}
+	b.Log.Infof("Pairing code: %s - enter it on the phone within 2 minutes: WhatsApp > Linked devices > Link with phone number", code)
 
 	return nil
 }
 
-// waitForQR consumes the first QR item, which proves the pairing websocket is
-// ready. A nil or closed channel returns false instead of blocking forever.
-func waitForQR(qrChan <-chan whatsmeow.QRChannelItem, timeout time.Duration) bool {
-	if qrChan == nil {
-		return false
+// finishPairing waits until the device is paired and logged in.
+func (b *Bwhatsapp) finishPairing(qrChan <-chan whatsmeow.QRChannelItem, login <-chan error) error {
+	err := b.awaitPairing(qrChan, pairingTimeout)
+	if err != nil {
+		return withRefusal(err, login)
 	}
 
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
+	return awaitLogin(login, loginTimeout)
+}
 
+// withRefusal adds to err the reason why WhatsApp refused the connection, if it did.
+func withRefusal(err error, login <-chan error) error {
 	select {
-	case _, ok := <-qrChan:
-		return ok
-	case <-timer.C:
-		return false
+	case refusal := <-login:
+		return errors.Join(err, refusal)
+	default:
+		return err
+	}
+}
+
+// awaitPairing waits for whatsmeow to report the outcome of the pairing, which
+// it does after the confirmation was sent, and prints the rotating QR codes
+// meanwhile unless a pairing code is in use.
+func (b *Bwhatsapp) awaitPairing(qrChan <-chan whatsmeow.QRChannelItem, timeout time.Duration) error {
+	var (
+		last     whatsmeow.QRChannelItem
+		cause    error
+		deadline = time.After(timeout)
+	)
+
+	for {
+		select {
+		case item, open := <-qrChan:
+			if !open {
+				return pairingOutcome(last, cause)
+			}
+
+			last = item
+			if item.Error != nil {
+				cause = item.Error
+			}
+
+			b.showPairingItem(item)
+		case <-deadline:
+			return pairingOutcome(last, errors.Join(errPairingTimeout, cause))
+		}
+	}
+}
+
+// pairingOutcome turns the last item of the pairing channel, and the last error
+// seen on it, into the result of the pairing.
+func pairingOutcome(last whatsmeow.QRChannelItem, cause error) error {
+	switch {
+	case last.Event == whatsmeow.QRChannelSuccess.Event:
+		return nil
+	case cause != nil:
+		return fmt.Errorf("%w: %s: %w", errNotPaired, last.Event, cause)
+	default:
+		return fmt.Errorf("%w: %s", errNotPaired, last.Event)
+	}
+}
+
+// showPairingItem tells the operator what happened in the pairing.
+func (b *Bwhatsapp) showPairingItem(item whatsmeow.QRChannelItem) {
+	switch {
+	case item.Event == whatsmeow.QRChannelEventCode:
+		if !b.GetBool(cfgPairPhone) {
+			qrterminal.GenerateHalfBlock(item.Code, qrterminal.L, os.Stdout)
+		}
+	case item.Error != nil:
+		b.Log.Errorf("Pairing: %s: %v", item.Event, item.Error)
+	case item.Event == whatsmeow.QRChannelEventPasskeyRequest:
+		b.Log.Error("Pairing: WhatsApp asked for a passkey, which this bridge does not support")
+	default:
+		b.Log.Infof("Pairing: %s", item.Event)
+	}
+}
+
+// pairingEvents returns an event handler that reports on login the outcome of
+// the first login: nil, or the reason why WhatsApp refused it.
+func (b *Bwhatsapp) pairingEvents(login chan<- error) whatsmeow.EventHandler {
+	return func(evt any) {
+		var outcome error
+
+		switch evt := evt.(type) {
+		case *events.Connected:
+		case *events.PairCodeRefresh:
+			b.Log.Error("Pairing: the phone asked for a new code, so the one shown is no longer valid: stop and start again")
+
+			return
+		case *events.LoggedOut:
+			outcome = fmt.Errorf("%w: logged out, pair again with a new SessionFile: %s", errLoginRefused, evt.Reason)
+		case *events.TemporaryBan:
+			outcome = fmt.Errorf("%w: %s", errLoginRefused, evt)
+		case *events.ConnectFailure:
+			outcome = fmt.Errorf("%w: %s: %s", errLoginRefused, evt.Reason, evt.Message)
+		case *events.ClientOutdated:
+			outcome = fmt.Errorf("%w: this version of the client is outdated", errLoginRefused)
+		case *events.StreamReplaced:
+			outcome = fmt.Errorf("%w: another process uses the same session", errLoginRefused)
+		default:
+			return
+		}
+
+		select {
+		case login <- outcome:
+		default:
+		}
+	}
+}
+
+// awaitLogin waits for the reconnection whatsmeow makes by itself after a
+// pairing. Groups can only be listed once it is done.
+func awaitLogin(login <-chan error, timeout time.Duration) error {
+	select {
+	case err := <-login:
+		return err
+	case <-time.After(timeout):
+		return errNoLoginAfterPairing
+	}
+}
+
+// awaitFirstCode consumes the first item of the pairing channel, which proves
+// that the pairing websocket is ready unless it is already the final outcome.
+func (b *Bwhatsapp) awaitFirstCode(qrChan <-chan whatsmeow.QRChannelItem, timeout time.Duration) error {
+	select {
+	case item := <-qrChan:
+		if item.Event == whatsmeow.QRChannelEventCode {
+			return nil
+		}
+
+		b.showPairingItem(item)
+
+		return fmt.Errorf("%w: %s: %w", errNotPaired, item.Event, errors.Join(errNoFirstCode, item.Error))
+	case <-time.After(timeout):
+		return fmt.Errorf("%w: %w", errNotPaired, errNoFirstCode)
 	}
 }
